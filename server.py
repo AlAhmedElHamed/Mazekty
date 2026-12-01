@@ -227,12 +227,14 @@ async def queue_worker():
             "stats": session_stats
         })
 
-        # 1. Smart Skip Existing (matching requested format so audio doesn't skip video & vice versa)
+        # 1. Smart Skip Existing (matching requested format & video quality)
         requested_format = item.get("audio_format", "mp3")
+        requested_quality = item.get("quality", "320")
         existing_file = downloader_instance.is_already_downloaded(
             item["title"],
             target_folder,
-            target_format=requested_format
+            target_format=requested_format,
+            target_quality=requested_quality
         )
         if existing_file:
             item["status"] = "skipped"

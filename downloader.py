@@ -2,6 +2,7 @@ import os
 import re
 import sys
 import json
+import shutil
 import urllib.request
 import urllib.parse
 import subprocess
@@ -110,19 +111,71 @@ class YouTubeDownloader:
         s = re.sub(r'[\W_]+', '', s.lower())
         return s
 
+    @staticmethod
+    def _detect_js_runtimes() -> Dict[str, Dict[str, str]]:
+        """Detect installed JS runtimes (deno/node/bun) for yt-dlp EJS YouTube challenge solving."""
+        runtimes: Dict[str, Dict[str, str]] = {}
+        deno = shutil.which("deno") or next(
+            (p for p in [
+                os.path.expanduser(r"~\.deno\bin\deno.exe"),
+                os.path.expanduser("~/.deno/bin/deno"),
+                "/opt/homebrew/bin/deno",
+                "/usr/local/bin/deno",
+            ] if os.path.isfile(p)),
+            None
+        )
+        if deno:
+            runtimes["deno"] = {"path": deno}
+
+        node = shutil.which("node") or next(
+            (p for p in [
+                r"C:\Program Files\nodejs\node.exe",
+                r"C:\Program Files (x86)\nodejs\node.exe",
+                "/opt/homebrew/bin/node",
+                "/usr/local/bin/node",
+                "/usr/bin/node",
+            ] if os.path.isfile(p)),
+            None
+        )
+        if node:
+            runtimes["node"] = {"path": node}
+        return runtimes
+
     def is_already_downloaded(
         self,
         title: str,
         folder: Optional[str] = None,
-        target_format: Optional[str] = None
+        target_format: Optional[str] = None,
+        target_quality: Optional[str] = None
     ) -> Optional[str]:
-        """Check if an audio/video file matching title (and optional target format) already exists."""
+        """Check if an audio/video file matching title (and optional format/quality) already exists."""
         target_dir = os.path.abspath(folder) if folder else self.output_dir
         if not os.path.isdir(target_dir):
             return None
 
-        if target_format and target_format.strip():
-            fmt_clean = target_format.strip().lower().lstrip(".")
+        fmt_clean = target_format.strip().lower().lstrip(".") if (target_format and target_format.strip()) else ""
+        if fmt_clean == "mp4":
+            height = self._normalize_video_height(target_quality)
+            if height is None:
+                # For 'best' video quality, let yt-dlp resolve true max height; overwrites=False prevents re-downloading exact match.
+                return None
+            sanitized = sanitize_filename(title)
+            exact_tagged = os.path.join(target_dir, f"{sanitized} [{height}p].mp4")
+            if os.path.isfile(exact_tagged) and os.path.getsize(exact_tagged) > 10240:
+                return f"{sanitized} [{height}p].mp4"
+            norm_target = self.normalize_string(f"{title} {height}p")
+            if not norm_target:
+                return None
+            try:
+                for entry in os.scandir(target_dir):
+                    if entry.is_file() and entry.name.lower().endswith(".mp4") and entry.stat().st_size > 10240:
+                        if self.normalize_string(entry.name) == norm_target:
+                            return entry.name
+            except Exception:
+                pass
+            return None
+
+        if fmt_clean:
             check_exts = [f".{fmt_clean}"]
         else:
             check_exts = [".mp3", ".m4a", ".flac", ".wav", ".mp4", ".m4r"]
@@ -196,12 +249,10 @@ class YouTubeDownloader:
             'no_warnings': True,
             'extract_flat': 'in_playlist',
             'skip_download': True,
-            'extractor_args': {
-                'youtube': {
-                    'player_client': ['android', 'ios', 'web']
-                }
-            },
         }
+        js_runtimes = self._detect_js_runtimes()
+        if js_runtimes:
+            ydl_opts['js_runtimes'] = js_runtimes
 
         cookie_file = get_cookies_path()
         if os.path.isfile(cookie_file) and os.path.getsize(cookie_file) > 10:
@@ -294,6 +345,9 @@ class YouTubeDownloader:
             'extract_flat': 'in_playlist',
             'skip_download': True,
         }
+        js_runtimes = self._detect_js_runtimes()
+        if js_runtimes:
+            ydl_opts['js_runtimes'] = js_runtimes
         cookie_file = get_cookies_path()
         if os.path.isfile(cookie_file) and os.path.getsize(cookie_file) > 10:
             ydl_opts['cookiefile'] = cookie_file
@@ -420,7 +474,10 @@ class YouTubeDownloader:
         os.makedirs(target_dir, exist_ok=True)
 
         is_video = (audio_format.lower() == "mp4")
-        outtmpl = os.path.join(target_dir, "%(title)s.%(ext)s")
+        if is_video:
+            outtmpl = os.path.join(target_dir, "%(title)s [%(height&{}p|Video)s].%(ext)s")
+        else:
+            outtmpl = os.path.join(target_dir, "%(title)s.%(ext)s")
 
         ydl_opts: Dict[str, Any] = {
             'outtmpl': outtmpl,
@@ -437,12 +494,11 @@ class YouTubeDownloader:
             'buffersize': 1024 * 64,
             'concurrent_fragment_downloads': 4,
             'keepvideo': False,
-            'extractor_args': {
-                'youtube': {
-                    'player_client': ['android', 'ios', 'web']
-                }
-            },
         }
+
+        js_runtimes = self._detect_js_runtimes()
+        if js_runtimes:
+            ydl_opts['js_runtimes'] = js_runtimes
 
         # Set ffmpeg_location so yt-dlp finds portable or local FFmpeg
         current_ffmpeg = find_ffmpeg()

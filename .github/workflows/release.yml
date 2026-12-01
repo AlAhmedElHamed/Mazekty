@@ -14,10 +14,15 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-windows:
     name: Build Windows Setup & Portable ZIP
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -42,10 +47,25 @@ jobs:
         run: python build/windows/build_windows.py
 
       - name: Smoke test frozen Windows executable
-        shell: cmd
+        timeout-minutes: 2
+        shell: pwsh
         run: |
-          dist\Mazekty\Mazekty.exe --smoke-test
-          if errorlevel 1 exit /b 1
+          $exe = Resolve-Path "dist\Mazekty\Mazekty.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--smoke-test" -PassThru
+          if (-not $p.WaitForExit(30000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Write-Error "Smoke test timed out after 30s"
+            exit 1
+          }
+          $logPath = Join-Path (Split-Path $exe) "smoke_test.log"
+          if (Test-Path $logPath) {
+            Get-Content $logPath
+            Remove-Item $logPath -Force -ErrorAction SilentlyContinue
+          }
+          if ($p.ExitCode -ne 0) {
+            Write-Error "Smoke test exited with code $($p.ExitCode)"
+            exit $p.ExitCode
+          }
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4

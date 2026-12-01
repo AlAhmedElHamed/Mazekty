@@ -3,6 +3,14 @@ import sys
 import time
 import threading
 import socket
+
+# In PyInstaller --windowed mode on Windows, sys.stdout and sys.stderr are None.
+# Provide safe sink streams before importing uvicorn/yt-dlp so logging never fails.
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w", encoding="utf-8", errors="replace")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8", errors="replace")
+
 import uvicorn
 import webbrowser
 
@@ -60,24 +68,39 @@ def start_server(host, port):
 
 def run_smoke_test():
     """Headless self-check used by CI to verify frozen binary imports and FastAPI app."""
-    import certifi
-    assert os.path.isfile(certifi.where()), "certifi CA bundle missing"
-    from server import app
-    from downloader import YouTubeDownloader
-    assert app is not None and YouTubeDownloader is not None
-    port = find_free_port(18000)
-    t = threading.Thread(target=start_server, args=("127.0.0.1", port), daemon=True)
-    t.start()
-    import urllib.request
-    for _ in range(100):
+    log_dir = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.getcwd()
+    log_file = os.path.join(log_dir, "smoke_test.log")
+    try:
+        import certifi
+        ca_path = certifi.where()
+        assert os.path.isfile(ca_path), f"certifi CA bundle missing: {ca_path}"
+        from server import app
+        from downloader import YouTubeDownloader
+        assert app is not None and YouTubeDownloader is not None
+        port = find_free_port(18000)
+        t = threading.Thread(target=start_server, args=("127.0.0.1", port), daemon=True)
+        t.start()
+        import urllib.request
+        for _ in range(150):
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/queue/status", timeout=2) as resp:
+                    if resp.status == 200:
+                        with open(log_file, "w", encoding="utf-8") as f:
+                            f.write("SMOKE_TEST_OK\n")
+                        os._exit(0)
+            except Exception:
+                time.sleep(0.1)
+        with open(log_file, "w", encoding="utf-8") as f:
+            f.write("SMOKE_TEST_TIMEOUT\n")
+        os._exit(1)
+    except Exception:
+        import traceback
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/queue/status", timeout=2) as resp:
-                if resp.status == 200:
-                    print("SMOKE_TEST_OK")
-                    sys.exit(0)
+            with open(log_file, "w", encoding="utf-8") as f:
+                f.write(traceback.format_exc())
         except Exception:
-            time.sleep(0.1)
-    sys.exit(1)
+            pass
+        os._exit(1)
 
 def main():
     if "--smoke-test" in sys.argv:

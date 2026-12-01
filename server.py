@@ -227,8 +227,13 @@ async def queue_worker():
             "stats": session_stats
         })
 
-        # 1. Smart Skip Existing
-        existing_file = downloader_instance.is_already_downloaded(item["title"], target_folder)
+        # 1. Smart Skip Existing (matching requested format so audio doesn't skip video & vice versa)
+        requested_format = item.get("audio_format", "mp3")
+        existing_file = downloader_instance.is_already_downloaded(
+            item["title"],
+            target_folder,
+            target_format=requested_format
+        )
         if existing_file:
             item["status"] = "skipped"
             item["existing_file"] = existing_file
@@ -254,7 +259,8 @@ async def queue_worker():
             "url": item["url"],
             "index": item.get("playlist_index"),
             "total": item.get("playlist_total"),
-            "format": item.get("audio_format", "mp3"),
+            "format": requested_format,
+            "quality": item.get("quality", "320"),
             "stats": session_stats
         })
 
@@ -481,6 +487,8 @@ class RetrySingleRequest(BaseModel):
     item_id: str
     quality: Optional[str] = None
     audio_format: Optional[str] = None
+    new_quality: Optional[str] = None
+    new_format: Optional[str] = None
 
 class SaveLrcRequest(BaseModel):
     filename: str
@@ -577,7 +585,7 @@ async def retry_failed_downloads():
             "stats": session_stats,
             "queue_size": download_queue.qsize()
         })
-    return {"status": "retried", "count": len(retried_items)}
+    return {"status": "retried", "count": len(retried_items), "retried_count": len(retried_items)}
 
 @app.post("/api/queue/retry-single")
 async def retry_single_download(req: RetrySingleRequest):
@@ -589,10 +597,12 @@ async def retry_single_download(req: RetrySingleRequest):
     if item.get("status") == "error":
         session_stats["failed"] = max(0, session_stats["failed"] - 1)
 
-    if req.quality:
-        item["quality"] = req.quality
-    if req.audio_format:
-        item["audio_format"] = req.audio_format
+    next_quality = req.quality or req.new_quality
+    next_format = req.audio_format or req.new_format
+    if next_quality:
+        item["quality"] = next_quality
+    if next_format:
+        item["audio_format"] = next_format
 
     item["status"] = "queued"
     item.pop("error", None)
@@ -1068,6 +1078,7 @@ async def enhance_audio_endpoint(req: EnhanceRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/sync-music")
+@app.post("/api/sync/apple-music")
 async def sync_music_endpoint(req: SyncMusicRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
@@ -1088,6 +1099,7 @@ async def sync_music_endpoint(req: SyncMusicRequest):
         raise HTTPException(status_code=500, detail=res.get("message", "تعذر ربط الملف مع مشغل الموسيقى."))
 
 @app.post("/api/sync-all-music")
+@app.post("/api/sync/apple-music-all")
 async def sync_all_music_endpoint(req: SyncAllRequest):
     """Batch import all audio files in the folder to System / Apple Music under a playlist."""
     cfg = load_config()

@@ -110,15 +110,26 @@ class YouTubeDownloader:
         s = re.sub(r'[\W_]+', '', s.lower())
         return s
 
-    def is_already_downloaded(self, title: str, folder: Optional[str] = None) -> Optional[str]:
-        """Check if an audio/video file matching title already exists."""
+    def is_already_downloaded(
+        self,
+        title: str,
+        folder: Optional[str] = None,
+        target_format: Optional[str] = None
+    ) -> Optional[str]:
+        """Check if an audio/video file matching title (and optional target format) already exists."""
         target_dir = os.path.abspath(folder) if folder else self.output_dir
         if not os.path.isdir(target_dir):
             return None
 
+        if target_format and target_format.strip():
+            fmt_clean = target_format.strip().lower().lstrip(".")
+            check_exts = [f".{fmt_clean}"]
+        else:
+            check_exts = [".mp3", ".m4a", ".flac", ".wav", ".mp4", ".m4r"]
+
         # 1. Exact sanitized check
         sanitized = sanitize_filename(title)
-        for ext in [".mp3", ".m4a", ".flac", ".wav", ".mp4", ".m4r"]:
+        for ext in check_exts:
             exact = os.path.join(target_dir, f"{sanitized}{ext}")
             if os.path.isfile(exact) and os.path.getsize(exact) > 10240:
                 return f"{sanitized}{ext}"
@@ -128,7 +139,7 @@ class YouTubeDownloader:
         if not norm_title:
             return None
 
-        valid_exts = (".mp3", ".m4a", ".flac", ".wav", ".mp4", ".m4r")
+        valid_exts = tuple(check_exts)
         try:
             for entry in os.scandir(target_dir):
                 if entry.is_file() and entry.name.lower().endswith(valid_exts) and entry.stat().st_size > 10240:
@@ -347,6 +358,13 @@ class YouTubeDownloader:
                     ]
                 }
             else:
+                heights = {
+                    int(f.get('height'))
+                    for f in (info.get('formats') or [])
+                    if isinstance(f, dict) and f.get('vcodec') not in (None, 'none') and f.get('height')
+                }
+                std_heights = [2160, 1440, 1080, 720, 480, 360, 240, 144]
+                available_qualities = [f"{h}p" for h in std_heights if any(vh >= h for vh in heights)]
                 return {
                     "is_playlist": False,
                     "is_channel": False,
@@ -355,8 +373,35 @@ class YouTubeDownloader:
                     "duration": info.get('duration'),
                     "thumbnail": info.get('thumbnail'),
                     "uploader": info.get('uploader') or info.get('channel', ''),
-                    "url": info.get('webpage_url', norm_url)
+                    "url": info.get('webpage_url', norm_url),
+                    "available_qualities": available_qualities
                 }
+
+    @staticmethod
+    def _normalize_video_height(quality: Optional[str]) -> Optional[int]:
+        """Parse requested video resolution (e.g. '1080', '1080p', '4k') into target pixel height, or None for best."""
+        if not quality:
+            return None
+        q = str(quality).strip().lower().rstrip('p')
+        aliases = {"4k": "2160", "uhd": "2160", "2k": "1440", "qhd": "1440", "fhd": "1080", "hd": "720", "sd": "480"}
+        q = aliases.get(q, q)
+        valid_heights = {"2160", "1440", "1080", "720", "480", "360", "240", "144"}
+        if q in valid_heights:
+            return int(q)
+        return None
+
+    @classmethod
+    def _build_video_format_selector(cls, quality: Optional[str]) -> str:
+        """Build a yt-dlp format selector matching the requested video resolution with MP4/best fallbacks."""
+        height = cls._normalize_video_height(quality)
+        if height is not None:
+            return (
+                f"bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]/"
+                f"bestvideo[height<={height}]+bestaudio/"
+                f"best[height<={height}][ext=mp4]/"
+                f"best[height<={height}]/best"
+            )
+        return "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best"
 
     def download_item(
         self,
@@ -409,7 +454,8 @@ class YouTubeDownloader:
             ydl_opts['ratelimit'] = rate_limit_kbps * 1024  # bytes per second
 
         if is_video:
-            ydl_opts['format'] = 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best'
+            ydl_opts['format'] = self._build_video_format_selector(quality)
+            ydl_opts['merge_output_format'] = 'mp4'
             postprocessors = []
             if embed_metadata:
                 postprocessors.append({'key': 'FFmpegMetadata'})
@@ -467,8 +513,9 @@ class YouTubeDownloader:
                     try:
                         fallback_search_opts = dict(ydl_opts)
                         fallback_search_opts['noplaylist'] = True
+                        search_suffix = "" if is_video else " audio"
                         with yt_dlp.YoutubeDL(fallback_search_opts) as fallback_ydl:
-                            search_res = fallback_ydl.extract_info(f"ytsearch3:{o_title} audio", download=True)
+                            search_res = fallback_ydl.extract_info(f"ytsearch3:{o_title}{search_suffix}", download=True)
                             if search_res and 'entries' in search_res and search_res['entries']:
                                 return search_res['entries'][0]
                     except Exception:
@@ -477,6 +524,24 @@ class YouTubeDownloader:
                     "يتطلب هذا المقطع التحقق الأمني من يوتيوب (Sign in to confirm you're not a bot). "
                     "يرجى استيراد كوكيز المتصفح (cookies.txt) من الإعدادات للتحميل بنجاح."
                 )
+
+            # Smart Fallback for Video: retry without thumbnail embedding / strict container constraints
+            if is_video:
+                try:
+                    video_fallback_opts = dict(ydl_opts)
+                    height = self._normalize_video_height(quality)
+                    video_fallback_opts['format'] = (
+                        f"bestvideo[height<={height}]+bestaudio/best[height<={height}]/best"
+                        if height is not None else "bestvideo+bestaudio/best"
+                    )
+                    video_fallback_opts['merge_output_format'] = 'mp4'
+                    video_fallback_opts['writethumbnail'] = False
+                    video_fallback_opts['postprocessors'] = [{'key': 'FFmpegMetadata'}] if embed_metadata else []
+                    with yt_dlp.YoutubeDL(video_fallback_opts) as ydl:
+                        info = ydl.extract_info(url, download=True)
+                        return info
+                except Exception:
+                    pass
 
             # Smart Fallback: If custom format / high bitrate failed, fallback to standard MP3 192k
             if not is_video and (quality in ["320", "256"] or audio_format in ["flac", "wav", "m4a"]):

@@ -25,7 +25,7 @@
       <h1 class="splash-brand-name">Mazekty</h1>
       <div class="splash-badge-row">
         <span class="splash-pro-pill">PRO STUDIO</span>
-        <span class="splash-version-tag">v2.5 • Offline Engine</span>
+        <span class="splash-version-tag">v1.5.5 • Offline Engine</span>
       </div>
       <div class="splash-progress-track">
         <div class="splash-progress-fill" id="splashProgressFill"></div>
@@ -227,12 +227,12 @@
                   <option value="m4a" data-i18n="opt_format_m4a">🍎 M4A (Apple AAC عالي النقاوة)</option>
                   <option value="flac" data-i18n="opt_format_flac">💎 FLAC (صوت نقي بدون فقد Lossless)</option>
                   <option value="wav" data-i18n="opt_format_wav">🎙️ WAV (جودة ستوديو خام Studio Master)</option>
-                  <option value="mp4" data-i18n="opt_format_mp4">🎬 MP4 (فيديو وصوت كامل HD Video)</option>
+                  <option value="mp4" data-i18n="opt_format_mp4">🎬 MP4 (فيديو بجميع الجودات)</option>
                 </select>
               </div>
 
               <div class="option-item" id="qualityWrapper">
-                <label for="qualitySelect" class="option-label" data-i18n="quality_label">جودة الصوت (Bitrate):</label>
+                <label for="qualitySelect" id="qualityLabel" class="option-label" data-i18n="quality_label">جودة الصوت (Bitrate):</label>
                 <select id="qualitySelect" class="select-control">
                   <option value="320" selected data-i18n="opt_quality_320">⚡ 320 kbps (أعلى جودة صوت - Ultra HD)</option>
                   <option value="256" data-i18n="opt_quality_256">✨ 256 kbps (جودة ممتازة - High)</option>
@@ -376,6 +376,23 @@
                 <span>🔍</span>
                 <span data-i18n="btn_search_now">بحث الآن</span>
               </button>
+            </div>
+
+            <div class="search-options-bar">
+              <div class="search-option-group">
+                <label for="searchFormatSelect" class="option-label" data-i18n="format_label">صيغة التحميل:</label>
+                <select id="searchFormatSelect" class="select-control">
+                  <option value="mp3" selected data-i18n="opt_format_mp3">🎵 MP3 (الصوت القياسي العالمي)</option>
+                  <option value="m4a" data-i18n="opt_format_m4a">🍎 M4A (Apple AAC عالي النقاوة)</option>
+                  <option value="flac" data-i18n="opt_format_flac">💎 FLAC (صوت نقي بدون فقد Lossless)</option>
+                  <option value="wav" data-i18n="opt_format_wav">🎙️ WAV (جودة ستوديو خام Studio Master)</option>
+                  <option value="mp4" data-i18n="opt_format_mp4">🎬 MP4 (فيديو بجميع الجودات)</option>
+                </select>
+              </div>
+              <div class="search-option-group">
+                <label for="searchQualitySelect" id="searchQualityLabel" class="option-label" data-i18n="quality_label">جودة الصوت (Bitrate):</label>
+                <select id="searchQualitySelect" class="select-control"></select>
+              </div>
             </div>
 
             <div id="searchResults" class="search-results-grid">
@@ -831,9 +848,9 @@
                 <span class="sync-hero-pulse"></span>
               </div>
               <div class="sync-hero-text">
-                <h3 class="sync-hero-title" data-i18n="sync_hero_title">Mobile Transfer & Sync Hub (Apple & Android)</h3>
+                <h3 class="sync-hero-title" data-i18n="sync_hero_title">مركز النقل والمزامنة للهواتف (آيفون وأندرويد)</h3>
                 <p class="sync-hero-desc" data-i18n="sync_hero_desc">
-                  Advanced zero-subscription offline sync engine: instant wireless AirSync QR streaming, custom playlist creator, and wired USB sync for both iPhone and Android.
+                  نظام مزامنة متطور بدون أي اشتراكات أو أطراف خارجية: بث لاسلكي فوري عبر QR Code وشبكة Wi-Fi، إنشاء وتصدير قوائم التشغيل، والمزامنة السلكية عبر USB لهواتف الآيفون والأندرويد.
                 </p>
               </div>
             </div>
@@ -1022,13 +1039,13 @@
                   <div class="card-title-group">
                     <span class="card-title-icon">🔌</span>
                     <div>
-                      <h3 class="card-title" data-i18n="sync_finder_title">Wired USB Mobile Sync (Apple & Android)</h3>
-                      <p class="card-subtitle" data-i18n="sync_finder_subtitle">Auto-detects iPhone, iPad & Android devices connected via USB-C</p>
+                      <h3 class="card-title" data-i18n="sync_finder_title">المزامنة السلكية عبر كابل USB (أبل وأندرويد)</h3>
+                      <p class="card-subtitle" data-i18n="sync_finder_subtitle">كشف تلقائي لأجهزة الآيفون والآيباد والأندرويد المتصلة عبر كابل USB-C</p>
                     </div>
                   </div>
-                  <button type="button" class="tool-btn hover-glow" id="btnTabRefreshDevices" title="Refresh Devices">
+                  <button type="button" class="tool-btn hover-glow" id="btnTabRefreshDevices" title="تحديث الأجهزة">
                     <span>🔄</span>
-                    <span data-i18n="btn_scan_devices">Scan Devices</span>
+                    <span data-i18n="btn_scan_devices">فحص الأجهزة</span>
                   </button>
                 </div>
 
@@ -1036,20 +1053,20 @@
                   <div class="sync-device-card placeholder">
                     <span class="device-icon">🔍</span>
                     <div class="device-info">
-                      <strong data-i18n="checking_devices">Scanning for connected Apple & Android devices...</strong>
-                      <span data-i18n="connect_cable_hint">Connect your phone via USB-C or Lightning cable to sync music directly.</span>
+                      <strong data-i18n="checking_devices">جاري فحص اتصال أجهزة أبل وأندرويد عبر USB...</strong>
+                      <span data-i18n="connect_cable_hint">قم بتوصيل هاتفك بكابل Type-C أو Lightning لنقل الموسيقى مباشرة.</span>
                     </div>
                   </div>
                 </div>
 
-                <div class="sync-finder-action-row" style="display: flex; gap: 8px;">
+                <div class="sync-finder-action-row">
                   <button type="button" class="tool-btn hover-glow flex-1" id="btnTabSyncFinderAction">
                     <span></span>
-                    <span data-i18n="btn_open_finder_sync">Apple Finder Sync</span>
+                    <span data-i18n="btn_open_finder_sync">مزامنة الآيفون (Finder)</span>
                   </button>
-                  <button type="button" class="primary-btn hover-glow flex-1" id="btnTabSyncAndroidAction">
+                  <button type="button" class="btn-action btn-download hover-lift flex-1" id="btnTabSyncAndroidAction">
                     <span>🤖</span>
-                    <span data-i18n="btn_sync_android_quick">Sync to Android</span>
+                    <span data-i18n="btn_sync_android_quick">نقل للأندرويد</span>
                   </button>
                 </div>
               </div>
@@ -1410,15 +1427,16 @@
         <div class="form-group mb-2">
           <label class="form-label" data-i18n="format_label">الصيغة البديلة:</label>
           <select id="retryFormatSelect" class="select-control">
-            <option value="mp3">🎵 MP3 (الصوت القياسي الأكثر توافقاً)</option>
-            <option value="m4a">🍎 M4A (Apple AAC)</option>
-            <option value="wav">🎙️ WAV (Studio Master)</option>
-            <option value="mp4">🎬 MP4 (فيديو كامل)</option>
+            <option value="mp3" data-i18n="opt_format_mp3">🎵 MP3 (الصوت القياسي الأكثر توافقاً)</option>
+            <option value="m4a" data-i18n="opt_format_m4a">🍎 M4A (Apple AAC)</option>
+            <option value="flac" data-i18n="opt_format_flac">💎 FLAC (Lossless)</option>
+            <option value="wav" data-i18n="opt_format_wav">🎙️ WAV (Studio Master)</option>
+            <option value="mp4" data-i18n="opt_format_mp4">🎬 MP4 (فيديو بجميع الجودات)</option>
           </select>
         </div>
 
         <div class="form-group mb-2">
-          <label class="form-label" data-i18n="quality_label">الجودة (Bitrate):</label>
+          <label class="form-label" id="retryQualityLabel" data-i18n="quality_label">الجودة (Bitrate):</label>
           <select id="retryQualitySelect" class="select-control">
             <option value="192">🎵 192 kbps (متوسطة ومضمونة)</option>
             <option value="256">✨ 256 kbps (عالية)</option>
@@ -1430,6 +1448,21 @@
       <div class="modal-footer">
         <button type="button" class="btn-secondary" id="btnCancelRetryModal" data-i18n="btn_cancel">إلغاء</button>
         <button type="button" class="btn-action btn-download hover-lift" id="btnConfirmRetrySingle" data-i18n="btn_retry_now">إعادة المحاولة الآن 🔄</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: BUILT-IN VIDEO PLAYER -->
+  <div class="modal-overlay hidden" id="videoModalOverlay">
+    <div class="modal-dialog glass-card video-modal-dialog">
+      <div class="modal-header">
+        <h3 class="modal-title">🎬 <span id="videoModalTitle">مشغل الفيديو</span></h3>
+        <button type="button" class="tool-btn" id="btnCloseVideoModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="video-player-wrap">
+          <video id="globalVideoPlayer" controls playsinline class="native-video-player"></video>
+        </div>
       </div>
     </div>
   </div>

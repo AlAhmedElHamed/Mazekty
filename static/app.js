@@ -74,6 +74,7 @@ const i18n = {
     "btn_clear": "Clear",
     "format_label": "Download Format:",
     "quality_label": "Audio Quality (Bitrate):",
+    "video_quality_label": "Video Quality (Resolution):",
     "speed_limit_label": "Download Speed Limiter:",
     "speed_unlimited": "🚀 Unlimited (Max Speed)",
     "embed_thumb": "Embed Album Art",
@@ -243,11 +244,25 @@ const i18n = {
     "opt_format_m4a": "🍎 M4A (Apple AAC High Quality)",
     "opt_format_flac": "💎 FLAC (Lossless Studio Quality)",
     "opt_format_wav": "🎙️ WAV (Raw Studio Master)",
-    "opt_format_mp4": "🎬 MP4 (HD Video & Audio)",
+    "opt_format_mp4": "🎬 MP4 (Video - All Qualities)",
     "opt_quality_320": "⚡ 320 kbps (Ultra HD - Highest Quality)",
     "opt_quality_256": "✨ 256 kbps (High Quality)",
     "opt_quality_192": "🎵 192 kbps (Medium Quality)",
     "opt_quality_128": "📦 128 kbps (Standard - Smaller Size)",
+    "opt_vquality_best": "🎬 Best Available (Up to 4K / 8K)",
+    "opt_vquality_2160": "💎 4K Ultra HD (2160p)",
+    "opt_vquality_1440": "✨ 2K QHD (1440p)",
+    "opt_vquality_1080": "📺 Full HD (1080p)",
+    "opt_vquality_720": "🎥 HD (720p)",
+    "opt_vquality_480": "📱 SD (480p)",
+    "opt_vquality_360": "⚡ 360p (Data Saver)",
+    "opt_vquality_240": "📦 240p (Low)",
+    "opt_vquality_144": "🪶 144p (Minimum)",
+    "btn_play_audio": "▶️ Play",
+    "btn_play_video": "🎬 Watch",
+    "btn_meta_tags": "🏷️ Tags",
+    "btn_boost_db": "🔊 +6dB",
+    "btn_sync_item": "🍎 Sync",
     "opt_speed_unlimited": "🚀 Unlimited (Max Speed)",
     "opt_speed_3mb": "⚡ 3 MB/s (Balanced Fast)",
     "opt_speed_1mb": "🌐 1 MB/s (Quota Saver)",
@@ -332,6 +347,7 @@ const i18n = {
     "btn_clear": "مسح",
     "format_label": "صيغة التحميل (Format):",
     "quality_label": "جودة الصوت (Bitrate):",
+    "video_quality_label": "جودة الفيديو (Resolution):",
     "speed_limit_label": "محدد سرعة التنزيل:",
     "speed_unlimited": "🚀 بلا حدود (أقصى سرعة)",
     "embed_thumb": "دمج صورة الغلاف",
@@ -501,11 +517,25 @@ const i18n = {
     "opt_format_m4a": "🍎 M4A (Apple AAC عالي النقاوة)",
     "opt_format_flac": "💎 FLAC (صوت نقي بدون فقد Lossless)",
     "opt_format_wav": "🎙️ WAV (جودة ستوديو خام Studio Master)",
-    "opt_format_mp4": "🎬 MP4 (فيديو وصوت كامل HD Video)",
+    "opt_format_mp4": "🎬 MP4 (فيديو بجميع الجودات)",
     "opt_quality_320": "⚡ 320 kbps (أعلى جودة صوت - Ultra HD)",
     "opt_quality_256": "✨ 256 kbps (جودة ممتازة - High)",
     "opt_quality_192": "🎵 192 kbps (جودة جيدة - Medium)",
     "opt_quality_128": "📦 128 kbps (حجم أصغر - Standard)",
+    "opt_vquality_best": "🎬 أعلى جودة متاحة (حتى 4K / 8K)",
+    "opt_vquality_2160": "💎 4K Ultra HD (2160p)",
+    "opt_vquality_1440": "✨ 2K QHD (1440p)",
+    "opt_vquality_1080": "📺 Full HD (1080p)",
+    "opt_vquality_720": "🎥 HD (720p)",
+    "opt_vquality_480": "📱 SD (480p)",
+    "opt_vquality_360": "⚡ 360p (توفير الباقة)",
+    "opt_vquality_240": "📦 240p (جودة خفيفة)",
+    "opt_vquality_144": "🪶 144p (أقل حجم)",
+    "btn_play_audio": "▶️ تشغيل",
+    "btn_play_video": "🎬 مشاهدة",
+    "btn_meta_tags": "🏷️ ميتا",
+    "btn_boost_db": "🔊 +6dB",
+    "btn_sync_item": "🍎 مزامنة",
     "opt_speed_unlimited": "🚀 بلا حدود (أقصى سرعة)",
     "opt_speed_3mb": "⚡ 3 MB/s (سريع وموزون)",
     "opt_speed_1mb": "🌐 1 MB/s (متوسط للباقة)",
@@ -2200,6 +2230,7 @@ const viewSpinnerText = document.getElementById('viewSpinnerText');
 const urlInput = document.getElementById('urlInput');
 const formatSelect = document.getElementById('formatSelect');
 const qualitySelect = document.getElementById('qualitySelect');
+const qualityLabel = document.getElementById('qualityLabel');
 const qualityWrapper = document.getElementById('qualityWrapper');
 const speedLimitSelect = document.getElementById('speedLimitSelect');
 const embedThumbnail = document.getElementById('embedThumbnail');
@@ -2243,6 +2274,15 @@ const btnDownloadSelected = document.getElementById('btnDownloadSelected');
 const searchInput = document.getElementById('searchInput');
 const btnSearchGo = document.getElementById('btnSearchGo');
 const searchResults = document.getElementById('searchResults');
+const searchFormatSelect = document.getElementById('searchFormatSelect');
+const searchQualitySelect = document.getElementById('searchQualitySelect');
+const searchQualityLabel = document.getElementById('searchQualityLabel');
+
+// Video Modal Elements
+const videoModalOverlay = document.getElementById('videoModalOverlay');
+const btnCloseVideoModal = document.getElementById('btnCloseVideoModal');
+const videoModalTitle = document.getElementById('videoModalTitle');
+const globalVideoPlayer = document.getElementById('globalVideoPlayer');
 
 // Library Elements
 const libraryList = document.getElementById('libraryList');
@@ -2352,6 +2392,7 @@ const retryItemId = document.getElementById('retryItemId');
 const retryTrackTitleText = document.getElementById('retryTrackTitleText');
 const retryFormatSelect = document.getElementById('retryFormatSelect');
 const retryQualitySelect = document.getElementById('retryQualitySelect');
+const retryQualityLabel = document.getElementById('retryQualityLabel');
 
 const clipboardMonitorToggle = document.getElementById('clipboardMonitorToggle');
 const clipboardToast = document.getElementById('clipboardToast');
@@ -2506,15 +2547,123 @@ function switchView(viewName) {
   }
 }
 
-// --- Format selector change ---
-formatSelect.addEventListener('change', () => {
-  const isVideo = (formatSelect.value === 'mp4');
-  if (isVideo) {
-    qualityWrapper.style.display = 'none';
-  } else {
+// --- Dynamic Audio/Video Quality Selector Manager ---
+const lastSelectedQuality = {
+  downloader: { audio: '320', video: '1080' },
+  search: { audio: '320', video: '1080' },
+  retry: { audio: '192', video: '720' }
+};
+
+function getT(key, fallback = '') {
+  return (i18n[currentLang] && i18n[currentLang][key]) || (i18n['en'] && i18n['en'][key]) || fallback;
+}
+
+function getAudioQualityOptions() {
+  return [
+    { value: '320', label: getT('opt_quality_320', '⚡ 320 kbps (Ultra HD)') },
+    { value: '256', label: getT('opt_quality_256', '✨ 256 kbps (High)') },
+    { value: '192', label: getT('opt_quality_192', '🎵 192 kbps (Medium)') },
+    { value: '128', label: getT('opt_quality_128', '📦 128 kbps (Standard)') }
+  ];
+}
+
+function getVideoQualityOptions() {
+  return [
+    { value: 'best', label: getT('opt_vquality_best', '🎬 Best Available (Up to 4K / 8K)') },
+    { value: '2160', label: getT('opt_vquality_2160', '💎 4K Ultra HD (2160p)') },
+    { value: '1440', label: getT('opt_vquality_1440', '✨ 2K QHD (1440p)') },
+    { value: '1080', label: getT('opt_vquality_1080', '📺 Full HD (1080p)') },
+    { value: '720', label: getT('opt_vquality_720', '🎥 HD (720p)') },
+    { value: '480', label: getT('opt_vquality_480', '📱 SD (480p)') },
+    { value: '360', label: getT('opt_vquality_360', '⚡ 360p (Data Saver)') },
+    { value: '240', label: getT('opt_vquality_240', '📦 240p (Low)') },
+    { value: '144', label: getT('opt_vquality_144', '🪶 144p (Minimum)') }
+  ];
+}
+
+function syncQualitySelector(formatEl, qualityEl, labelEl, scopeKey, preserveCurrent = false) {
+  if (!formatEl || !qualityEl) return;
+  const isVideo = (formatEl.value === 'mp4');
+  const state = lastSelectedQuality[scopeKey] || { audio: '320', video: '1080' };
+
+  if (preserveCurrent && qualityEl.value) {
+    if (isVideo && ['best', '2160', '1440', '1080', '720', '480', '360', '240', '144'].includes(qualityEl.value)) {
+      state.video = qualityEl.value;
+    } else if (!isVideo && ['320', '256', '192', '128'].includes(qualityEl.value)) {
+      state.audio = qualityEl.value;
+    }
+  }
+
+  if (labelEl) {
+    labelEl.textContent = isVideo
+      ? getT('video_quality_label', 'Video Quality (Resolution):')
+      : getT('quality_label', 'Audio Quality (Bitrate):');
+  }
+
+  const options = isVideo ? getVideoQualityOptions() : getAudioQualityOptions();
+  const targetValue = isVideo ? state.video : state.audio;
+  qualityEl.innerHTML = '';
+  options.forEach(optData => {
+    const opt = document.createElement('option');
+    opt.value = optData.value;
+    opt.textContent = optData.label;
+    if (optData.value === targetValue) opt.selected = true;
+    qualityEl.appendChild(opt);
+  });
+
+  if (qualityWrapper && formatEl === formatSelect) {
     qualityWrapper.style.display = 'flex';
   }
-});
+}
+
+function syncAllQualitySelectors(preserveCurrent = true) {
+  syncQualitySelector(formatSelect, qualitySelect, qualityLabel, 'downloader', preserveCurrent);
+  syncQualitySelector(searchFormatSelect, searchQualitySelect, searchQualityLabel, 'search', preserveCurrent);
+  syncQualitySelector(retryFormatSelect, retryQualitySelect, retryQualityLabel, 'retry', preserveCurrent);
+}
+
+if (formatSelect) {
+  formatSelect.addEventListener('change', () => {
+    syncQualitySelector(formatSelect, qualitySelect, qualityLabel, 'downloader', false);
+    if (searchFormatSelect) {
+      searchFormatSelect.value = formatSelect.value;
+      syncQualitySelector(searchFormatSelect, searchQualitySelect, searchQualityLabel, 'search', false);
+    }
+  });
+}
+
+if (qualitySelect) {
+  qualitySelect.addEventListener('change', () => {
+    const isVideo = (formatSelect && formatSelect.value === 'mp4');
+    lastSelectedQuality.downloader[isVideo ? 'video' : 'audio'] = qualitySelect.value;
+  });
+}
+
+if (searchFormatSelect) {
+  searchFormatSelect.addEventListener('change', () => {
+    syncQualitySelector(searchFormatSelect, searchQualitySelect, searchQualityLabel, 'search', false);
+  });
+}
+
+if (searchQualitySelect) {
+  searchQualitySelect.addEventListener('change', () => {
+    const isVideo = (searchFormatSelect && searchFormatSelect.value === 'mp4');
+    lastSelectedQuality.search[isVideo ? 'video' : 'audio'] = searchQualitySelect.value;
+  });
+}
+
+if (retryFormatSelect) {
+  retryFormatSelect.addEventListener('change', () => {
+    syncQualitySelector(retryFormatSelect, retryQualitySelect, retryQualityLabel, 'retry', false);
+  });
+}
+
+if (retryQualitySelect) {
+  retryQualitySelect.addEventListener('change', () => {
+    const isVideo = (retryFormatSelect && retryFormatSelect.value === 'mp4');
+    lastSelectedQuality.retry[isVideo ? 'video' : 'audio'] = retryQualitySelect.value;
+  });
+}
 
 // --- Theme and Accent Management ---
 function applyTheme(themeMode, accentColor) {
@@ -2726,6 +2875,12 @@ function setLanguage(lang) {
     }
   }
 
+  syncAllQualitySelectors(true);
+  if (cachedLibraryFiles && cachedLibraryFiles.length > 0) {
+    renderLibrary();
+  }
+  if (typeof populateSyncFiles === 'function') populateSyncFiles();
+
   saveConfigToServer({ language: lang });
 }
 
@@ -2891,18 +3046,50 @@ function updateStats(newStats) {
   statFail.textContent = stats.failed || 0;
 }
 
+function formatQualityTag(format, quality) {
+  if (!format) return '';
+  const fmt = format.toUpperCase();
+  if (!quality) return fmt;
+  if (format.toLowerCase() === 'mp4') {
+    if (quality === 'best') return `${fmt} • MAX`;
+    return `${fmt} • ${String(quality).replace(/p$/i, '')}p`;
+  }
+  if (['flac', 'wav'].includes(format.toLowerCase())) return fmt;
+  return `${fmt} • ${quality}k`;
+}
+
 function renderQueueItem(item) {
-  if (currentTasks[item.id]) return;
-
-  const card = document.createElement('div');
-  card.className = `task-card glass-card status-${item.status}`;
-  card.id = `task-${item.id}`;
-
   const indexBadge = (item.playlist_index && item.playlist_total)
     ? `<span class="badge-index">#${item.playlist_index}/${item.playlist_total}</span>`
     : '';
 
-  const formatBadge = item.audio_format ? `<span class="badge-pro" style="margin-inline-start:6px;">${item.audio_format.toUpperCase()}</span>` : '';
+  const qTag = formatQualityTag(item.audio_format, item.quality);
+  const formatBadge = qTag ? `<span class="badge-pro task-format-badge">${qTag}</span>` : '';
+
+  if (currentTasks[item.id]) {
+    const existingCard = currentTasks[item.id];
+    existingCard.className = `task-card glass-card status-${item.status}`;
+    const pill = existingCard.querySelector('.task-status-pill');
+    if (pill) pill.textContent = getStatusLabel(item.status);
+    const fmtEl = existingCard.querySelector('.task-format-badge');
+    if (fmtEl && qTag) fmtEl.textContent = qTag;
+    const fill = existingCard.querySelector('.progress-bar-fill');
+    if (fill) {
+      fill.className = 'progress-bar-fill';
+      fill.style.width = '0%';
+    }
+    const percentEl = existingCard.querySelector('.task-percent');
+    if (percentEl) percentEl.textContent = '0%';
+    const metricsEl = existingCard.querySelector('.task-metrics');
+    if (metricsEl) metricsEl.textContent = '';
+    const retryBtn = existingCard.querySelector('.task-retry-btn');
+    if (retryBtn) retryBtn.classList.toggle('hidden', item.status !== 'error');
+    return;
+  }
+
+  const card = document.createElement('div');
+  card.className = `task-card glass-card status-${item.status}`;
+  card.id = `task-${item.id}`;
 
   card.innerHTML = `
     <div class="task-header">
@@ -2911,7 +3098,7 @@ function renderQueueItem(item) {
         ${formatBadge}
         <span class="task-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</span>
       </div>
-      <div style="display:flex; align-items:center; gap:6px;">
+      <div class="task-header-actions">
         <span class="task-status-pill">${getStatusLabel(item.status)}</span>
         <button type="button" class="btn-cancel-item task-retry-btn ${item.status === 'error' ? '' : 'hidden'}" title="تغيير الصيغة والمحاولة" onclick="openRetryModal('${item.id}', '${escapeHtml(item.title).replace(/'/g, "\\'")}')">🔄</button>
         <button type="button" class="btn-cancel-item" title="إلغاء التنزيل" onclick="cancelQueueItem('${item.id}')">✕</button>
@@ -3129,7 +3316,21 @@ function displayPreview(data) {
         } else {
           totalItemsCount += 1;
           rangeSelectorRow.style.display = 'none';
-          previewDataList.push({ id: item.id, title: item.title, url: item.url, index: 1 });
+          const quals = Array.isArray(item.available_qualities) && item.available_qualities.length > 0
+            ? item.available_qualities
+            : null;
+          if (quals) {
+            playlistStatsBadge.textContent = `${quals.slice(0, 4).join(' • ')}`;
+          } else {
+            playlistStatsBadge.textContent = currentLang === 'ar' ? 'رابط مفرد' : 'Single Item';
+          }
+          previewDataList.push({
+            id: item.id,
+            title: item.title,
+            url: item.url,
+            index: 1,
+            available_qualities: quals
+          });
         }
       }
     });
@@ -3143,11 +3344,15 @@ function renderPreviewItems() {
   previewDataList.forEach((e) => {
     const row = document.createElement('div');
     row.className = 'preview-item-row';
+    const qualPill = (e.available_qualities && e.available_qualities.length > 0)
+      ? `<span class="preview-qualities-tag">${e.available_qualities.slice(0, 5).join(' / ')}</span>`
+      : '';
     row.innerHTML = `
       <label class="preview-check-wrap">
         <input type="checkbox" class="preview-checkbox" data-url="${escapeHtml(e.url)}" checked />
         <span class="preview-index-tag">#${e.index}</span>
         <span class="preview-track-title">${escapeHtml(e.title)}</span>
+        ${qualPill}
       </label>
     `;
     previewList.appendChild(row);
@@ -3315,40 +3520,65 @@ async function doSearch() {
   }
 }
 
+function formatDurationSec(sec) {
+  if (!sec || isNaN(sec)) return '';
+  const total = Math.floor(sec);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 function renderSearchResults(results) {
   searchResults.innerHTML = '';
   if (results.length === 0) {
-    searchResults.innerHTML = `<div class="empty-search-state"><p>لم يتم العثور على نتائج</p></div>`;
+    searchResults.innerHTML = `<div class="empty-search-state"><p>${currentLang === 'ar' ? 'لم يتم العثور على نتائج' : 'No results found'}</p></div>`;
     return;
   }
 
   results.forEach(r => {
     const card = document.createElement('div');
-    card.className = 'search-result-card glass-card';
+    card.className = 'search-card glass-card';
+    const durStr = formatDurationSec(r.duration);
+    const thumbHtml = r.thumbnail
+      ? `<img src="${escapeHtml(r.thumbnail)}" class="search-thumb" loading="lazy" alt="${escapeHtml(r.title)}" />`
+      : `<div class="search-thumb-fallback">🎵</div>`;
+    const durHtml = durStr ? `<span class="search-duration">${durStr}</span>` : '';
+
     card.innerHTML = `
-      <img src="${r.thumbnail}" class="search-card-thumb" loading="lazy" />
-      <div class="search-card-info">
-        <h4 class="search-card-title" title="${escapeHtml(r.title)}">${escapeHtml(r.title)}</h4>
-        <span class="search-card-uploader">${escapeHtml(r.uploader || '')}</span>
+      <div class="search-thumb-wrap">
+        ${thumbHtml}
+        ${durHtml}
       </div>
-      <button type="button" class="btn-action btn-mini-download hover-lift" onclick="downloadSingleDirect('${escapeHtml(r.url)}', '${escapeHtml(r.title)}')">
-        <span>📥</span>
-        <span>${currentLang === 'ar' ? 'تحميل' : 'Download'}</span>
-      </button>
+      <div class="search-info">
+        <h4 class="search-title" title="${escapeHtml(r.title)}">${escapeHtml(r.title)}</h4>
+        <span class="search-channel">${escapeHtml(r.uploader || '')}</span>
+        <button type="button" class="btn-search-download hover-lift">
+          <span>📥</span>
+          <span>${currentLang === 'ar' ? 'تحميل الآن' : 'Download'}</span>
+        </button>
+      </div>
     `;
+    const dlBtn = card.querySelector('.btn-search-download');
+    if (dlBtn) {
+      dlBtn.addEventListener('click', () => downloadSingleDirect(r.url, r.title));
+    }
     searchResults.appendChild(card);
   });
 }
 
 window.downloadSingleDirect = async function(url, title) {
   playUiSound('pop');
+  const chosenFmt = (searchFormatSelect && searchFormatSelect.value) || formatSelect.value || 'mp3';
+  const chosenQual = (searchQualitySelect && searchQualitySelect.value) || qualitySelect.value || '320';
   await fetch('/api/download', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       urls: url,
-      quality: qualitySelect.value,
-      audio_format: formatSelect.value,
+      quality: chosenQual,
+      audio_format: chosenFmt,
       embed_thumbnail: true,
       embed_metadata: true,
       folder: topFolderLabel.title || null
@@ -3426,27 +3656,75 @@ function renderLibrary() {
     const isRingtone = f.is_ringtone;
     const isVideo = f.is_video;
     const icon = isVideo ? '🎬' : (isRingtone ? '🔔' : '🎵');
+    const playLabel = isVideo ? getT('btn_play_video', '🎬 Watch') : getT('btn_play_audio', '▶️ Play');
+    const metaLabel = getT('btn_meta_tags', '🏷️ Tags');
+    const boostLabel = getT('btn_boost_db', '🔊 +6dB');
+    const syncLabel = getT('btn_sync_item', '🍎 Sync');
 
     row.innerHTML = `
       <div class="library-item-left">
-        <span class="file-type-icon">${icon}</span>
+        <span class="file-type-icon ${isVideo ? 'is-video' : ''}">${icon}</span>
         <div class="file-details">
           <span class="file-name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
-          <span class="file-size-label">${f.size_mb} MB</span>
+          <span class="file-size-label">${f.size_mb} MB${isVideo ? ' • MP4 Video' : ''}</span>
         </div>
       </div>
       <div class="track-actions-cell">
-        <button type="button" class="btn-mini-action" onclick="playAudioTrack('${escapeHtml(f.name)}')">▶️ تشغيل</button>
-        <button type="button" class="btn-mini-action" title="تعديل الوسوم" onclick="openTagModal('${escapeHtml(f.name)}')">🏷️ ميتا</button>
-        <button type="button" class="btn-mini-action" title="رفع وتضخيم الصوت" onclick="boostVolumeTrack('${escapeHtml(f.name)}')">🔊 +6dB</button>
-        <button type="button" class="btn-mini-action" title="مزامنة مع مشغل النظام" onclick="syncSingleTrackToMusic('${escapeHtml(f.name)}')">🍎 مزامنة</button>
+        <button type="button" class="btn-mini-action btn-play-item">${playLabel}</button>
+        <button type="button" class="btn-mini-action btn-meta-item" title="${escapeHtml(metaLabel)}">${metaLabel}</button>
+        ${isVideo ? '' : `<button type="button" class="btn-mini-action btn-boost-item" title="${escapeHtml(boostLabel)}">${boostLabel}</button>`}
+        <button type="button" class="btn-mini-action btn-sync-item" title="${escapeHtml(syncLabel)}">${syncLabel}</button>
       </div>
     `;
+    row.querySelector('.btn-play-item')?.addEventListener('click', () => {
+      if (isVideo) openVideoModal(f.name);
+      else playAudioTrack(f.name);
+    });
+    row.querySelector('.btn-meta-item')?.addEventListener('click', () => openTagModal(f.name));
+    row.querySelector('.btn-boost-item')?.addEventListener('click', () => boostVolumeTrack(f.name));
+    row.querySelector('.btn-sync-item')?.addEventListener('click', () => syncSingleTrackToMusic(f.name));
     libraryList.appendChild(row);
   });
 }
 
+window.openVideoModal = function(filename) {
+  if (!videoModalOverlay || !globalVideoPlayer) {
+    playAudioTrack(filename);
+    return;
+  }
+  if (globalAudioPlayer && !globalAudioPlayer.paused) {
+    globalAudioPlayer.pause();
+  }
+  const folder = topFolderLabel.title || '';
+  if (videoModalTitle) videoModalTitle.textContent = filename;
+  globalVideoPlayer.src = `/api/audio/${encodeURIComponent(filename)}?folder=${encodeURIComponent(folder)}`;
+  videoModalOverlay.classList.remove('hidden');
+  globalVideoPlayer.play().catch(() => {});
+  playUiSound('pop');
+};
+
+function closeVideoModal() {
+  if (!videoModalOverlay) return;
+  if (globalVideoPlayer) {
+    globalVideoPlayer.pause();
+    globalVideoPlayer.removeAttribute('src');
+    globalVideoPlayer.load();
+  }
+  videoModalOverlay.classList.add('hidden');
+}
+
+if (btnCloseVideoModal) btnCloseVideoModal.addEventListener('click', closeVideoModal);
+if (videoModalOverlay) {
+  videoModalOverlay.addEventListener('click', (e) => {
+    if (e.target === videoModalOverlay) closeVideoModal();
+  });
+}
+
 window.playAudioTrack = function(filename) {
+  if (filename.toLowerCase().endsWith('.mp4') && videoModalOverlay) {
+    openVideoModal(filename);
+    return;
+  }
   currentlyPlayingFile = filename;
   nowPlayingTitle.textContent = filename;
   playerWidget.classList.remove('hidden');
@@ -4626,6 +4904,7 @@ window.openRetryModal = function(itemId, title) {
   playUiSound('pop');
   if (retryItemId) retryItemId.value = itemId;
   if (retryTrackTitleText) retryTrackTitleText.textContent = title ? `المقطع: ${title}` : 'اختر صيغة أو جودة بديلة للتحميل:';
+  syncQualitySelector(retryFormatSelect, retryQualitySelect, retryQualityLabel, 'retry', false);
   if (retryModalOverlay) retryModalOverlay.classList.remove('hidden');
 };
 
@@ -4647,8 +4926,8 @@ if (btnConfirmRetrySingle) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           item_id: itemId,
-          new_format: newFormat,
-          new_quality: newQuality
+          audio_format: newFormat,
+          quality: newQuality
         })
       });
       if (res.ok) {

@@ -23,6 +23,7 @@ from downloader import YouTubeDownloader
 from platform_utils import (
     get_config_path,
     get_cookies_path,
+    get_playlists_path,
     get_user_data_dir,
     get_default_download_dir,
     open_folder_in_explorer,
@@ -34,6 +35,8 @@ from platform_utils import (
     detect_connected_ios_devices,
     detect_connected_android_devices,
     detect_all_connected_mobile_devices,
+    detect_usb_storage_drives,
+    sync_to_usb_drive,
     sync_to_android_device,
     trigger_finder_ios_sync
 )
@@ -513,6 +516,40 @@ class StemsRequest(BaseModel):
 
 class IdentifyRequest(BaseModel):
     filename: str
+    folder: Optional[str] = None
+
+class VideoExtractAudioRequest(BaseModel):
+    filename: str
+    target_format: str = "mp3"
+    bitrate: str = "320"
+    folder: Optional[str] = None
+
+class VideoTrimRequest(BaseModel):
+    filename: str
+    start: float = 0.0
+    end: float = 30.0
+    folder: Optional[str] = None
+
+class VideoCompressRequest(BaseModel):
+    filename: str
+    max_height: int = 720
+    folder: Optional[str] = None
+
+class PlaylistCreateRequest(BaseModel):
+    name: str
+
+class PlaylistTracksRequest(BaseModel):
+    tracks: List[str]
+
+class UsbDriveSyncRequest(BaseModel):
+    drive_path: str
+    folder_name: Optional[str] = "Mazekty"
+    include_audio: bool = True
+    include_videos: bool = True
+    create_m3u: bool = True
+    preserve_order: bool = False
+    playlist_id: Optional[str] = None
+    files: Optional[List[str]] = None
     folder: Optional[str] = None
 
 # ==========================================
@@ -1196,6 +1233,248 @@ async def trigger_android_sync_endpoint(req: Optional[SyncAndroidRequest] = None
     res = await loop.run_in_executor(None, lambda: sync_to_android_device(dev_id, file_list, playlist))
     return res
 
+# ==========================================
+# CAR USB FLASH DRIVE SYNC ENDPOINTS
+# ==========================================
+
+@app.get("/api/sync/usb-drives")
+async def get_usb_storage_drives():
+    """Detects removable USB flash drives for Car stereo & offline media sync."""
+    loop = asyncio.get_running_loop()
+    drives = await loop.run_in_executor(None, detect_usb_storage_drives)
+    return {"drives": drives, "count": len(drives)}
+
+@app.post("/api/sync/usb-drive")
+async def sync_to_usb_drive_endpoint(req: UsbDriveSyncRequest):
+    """Syncs audio/video library or a specific playlist directly onto a USB flash drive."""
+    cfg = load_config()
+    target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
+    if not os.path.isdir(target_dir):
+        raise HTTPException(status_code=404, detail="مجلد التحميل غير موجود")
+
+    audio_exts = (".mp3", ".m4a", ".flac", ".wav", ".m4r", ".aac")
+    video_exts = (".mp4",)
+    allowed_exts = (audio_exts if req.include_audio else ()) + (video_exts if req.include_videos else ())
+    if not allowed_exts and not req.files and not req.playlist_id:
+        raise HTTPException(status_code=400, detail="اختر نوع الوسائط (صوت أو فيديو) للمزامنة")
+
+    selected_files: List[str] = []
+    if req.files:
+        for fname in req.files:
+            fpath = validate_file_path(target_dir, fname)
+            if os.path.isfile(fpath):
+                selected_files.append(fpath)
+    elif req.playlist_id:
+        playlists = load_playlists()
+        pl = next((p for p in playlists if p.get("id") == req.playlist_id), None)
+        if not pl:
+            raise HTTPException(status_code=404, detail="قائمة التشغيل غير موجودة")
+        for fname in pl.get("tracks", []):
+            fpath = validate_file_path(target_dir, fname)
+            if os.path.isfile(fpath):
+                selected_files.append(fpath)
+    else:
+        for entry in sorted(os.scandir(target_dir), key=lambda e: e.name.lower()):
+            if entry.is_file() and entry.name.lower().endswith(allowed_exts):
+                selected_files.append(entry.path)
+
+    if not selected_files:
+        return {"success": False, "message": "لا توجد ملفات مطابقة للمزامنة على الفلاشة"}
+
+    loop = asyncio.get_running_loop()
+    res = await loop.run_in_executor(
+        None,
+        lambda: sync_to_usb_drive(
+            target_drive_path=req.drive_path,
+            file_paths=selected_files,
+            folder_name=req.folder_name or "Mazekty",
+            create_m3u=req.create_m3u,
+            preserve_order=req.preserve_order
+        )
+    )
+    if not res.get("success"):
+        raise HTTPException(status_code=400, detail=res.get("message", "فشلت المزامنة مع الفلاشة"))
+    return res
+
+# ==========================================
+# VIDEO HUB ENDPOINTS (EXTRACT AUDIO / TRIM / COMPRESS)
+# ==========================================
+
+def _resolve_target_folder(folder: Optional[str]) -> str:
+    cfg = load_config()
+    return os.path.abspath(folder) if folder and folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
+
+@app.post("/api/video/extract-audio")
+async def extract_audio_from_video_api(req: VideoExtractAudioRequest):
+    target_dir = _resolve_target_folder(req.folder)
+    in_path = validate_file_path(target_dir, req.filename)
+    if not os.path.isfile(in_path):
+        raise HTTPException(status_code=404, detail="ملف الفيديو غير موجود")
+
+    ext = (req.target_format or "mp3").lower().strip(".")
+    if ext not in ("mp3", "m4a", "flac", "wav"):
+        ext = "mp3"
+    base = os.path.splitext(os.path.basename(in_path))[0]
+    out_name = f"{base}.{ext}"
+    out_path = os.path.join(target_dir, out_name)
+
+    loop = asyncio.get_running_loop()
+    try:
+        await loop.run_in_executor(
+            None,
+            lambda: YouTubeDownloader.extract_audio_from_video(in_path, out_path, ext, req.bitrate)
+        )
+        return {"status": "success", "filename": out_name, "folder": target_dir}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/video/trim")
+async def trim_video_api(req: VideoTrimRequest):
+    target_dir = _resolve_target_folder(req.folder)
+    in_path = validate_file_path(target_dir, req.filename)
+    if not os.path.isfile(in_path):
+        raise HTTPException(status_code=404, detail="ملف الفيديو غير موجود")
+
+    base = os.path.splitext(os.path.basename(in_path))[0]
+    out_name = f"{base}_trimmed.mp4"
+    out_path = os.path.join(target_dir, out_name)
+
+    loop = asyncio.get_running_loop()
+    try:
+        await loop.run_in_executor(
+            None,
+            lambda: YouTubeDownloader.trim_video(in_path, req.start, req.end, out_path)
+        )
+        return {"status": "success", "filename": out_name, "folder": target_dir}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/video/compress")
+async def compress_video_api(req: VideoCompressRequest):
+    target_dir = _resolve_target_folder(req.folder)
+    in_path = validate_file_path(target_dir, req.filename)
+    if not os.path.isfile(in_path):
+        raise HTTPException(status_code=404, detail="ملف الفيديو غير موجود")
+
+    base = os.path.splitext(os.path.basename(in_path))[0]
+    out_name = f"{base}_{int(req.max_height)}p_lite.mp4"
+    out_path = os.path.join(target_dir, out_name)
+
+    loop = asyncio.get_running_loop()
+    try:
+        await loop.run_in_executor(
+            None,
+            lambda: YouTubeDownloader.compress_video(in_path, out_path, req.max_height)
+        )
+        return {"status": "success", "filename": out_name, "folder": target_dir}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+# ==========================================
+# LOCAL PLAYLISTS MANAGEMENT ENDPOINTS
+# ==========================================
+
+PLAYLISTS_FILE = get_playlists_path()
+
+def load_playlists() -> List[Dict[str, Any]]:
+    if os.path.isfile(PLAYLISTS_FILE):
+        try:
+            with open(PLAYLISTS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, list):
+                    return data
+        except Exception:
+            pass
+    return []
+
+def save_playlists(playlists: List[Dict[str, Any]]) -> None:
+    os.makedirs(os.path.dirname(PLAYLISTS_FILE), exist_ok=True)
+    with open(PLAYLISTS_FILE, "w", encoding="utf-8") as f:
+        json.dump(playlists, f, ensure_ascii=False, indent=2)
+
+@app.get("/api/playlists")
+async def list_playlists_api():
+    return {"playlists": load_playlists()}
+
+@app.post("/api/playlists")
+async def create_playlist_api(req: PlaylistCreateRequest):
+    name = (req.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="اسم القائمة مطلوب")
+    playlists = load_playlists()
+    pl = {
+        "id": f"pl_{uuid.uuid4().hex[:8]}",
+        "name": name,
+        "tracks": [],
+        "created_at": int(time.time())
+    }
+    playlists.append(pl)
+    save_playlists(playlists)
+    return {"playlist": pl, "playlists": playlists}
+
+@app.delete("/api/playlists/{playlist_id}")
+async def delete_playlist_api(playlist_id: str):
+    playlists = [p for p in load_playlists() if p.get("id") != playlist_id]
+    save_playlists(playlists)
+    return {"status": "deleted", "playlists": playlists}
+
+@app.post("/api/playlists/{playlist_id}/tracks")
+async def add_playlist_tracks_api(playlist_id: str, req: PlaylistTracksRequest):
+    playlists = load_playlists()
+    pl = next((p for p in playlists if p.get("id") == playlist_id), None)
+    if not pl:
+        raise HTTPException(status_code=404, detail="قائمة التشغيل غير موجودة")
+    existing = set(pl.get("tracks", []))
+    for t in req.tracks:
+        if t and t not in existing:
+            pl["tracks"].append(t)
+            existing.add(t)
+    save_playlists(playlists)
+    return {"playlist": pl, "playlists": playlists}
+
+@app.put("/api/playlists/{playlist_id}/tracks")
+async def set_playlist_tracks_api(playlist_id: str, req: PlaylistTracksRequest):
+    playlists = load_playlists()
+    pl = next((p for p in playlists if p.get("id") == playlist_id), None)
+    if not pl:
+        raise HTTPException(status_code=404, detail="قائمة التشغيل غير موجودة")
+    pl["tracks"] = [t for t in req.tracks if t]
+    save_playlists(playlists)
+    return {"playlist": pl, "playlists": playlists}
+
+@app.post("/api/playlists/{playlist_id}/export-m3u")
+async def export_single_playlist_m3u_api(playlist_id: str, folder: Optional[str] = None):
+    playlists = load_playlists()
+    pl = next((p for p in playlists if p.get("id") == playlist_id), None)
+    if not pl:
+        raise HTTPException(status_code=404, detail="قائمة التشغيل غير موجودة")
+    target_dir = _resolve_target_folder(folder)
+    safe_name = re.sub(r'[<>:"/\\|?*]', '_', pl["name"]).strip() or "playlist"
+    out_m3u = os.path.join(target_dir, f"{safe_name}.m3u")
+    with open(out_m3u, "w", encoding="utf-8") as f:
+        f.write("#EXTM3U\n")
+        for fname in pl.get("tracks", []):
+            fpath = validate_file_path(target_dir, fname)
+            if os.path.isfile(fpath):
+                f.write(f"{fname}\n")
+    return {"status": "success", "file": out_m3u}
+
+@app.get("/api/playlists/{playlist_id}/download-zip")
+async def download_single_playlist_zip_api(playlist_id: str, folder: Optional[str] = None):
+    playlists = load_playlists()
+    pl = next((p for p in playlists if p.get("id") == playlist_id), None)
+    if not pl:
+        raise HTTPException(status_code=404, detail="قائمة التشغيل غير موجودة")
+    target_dir = _resolve_target_folder(folder)
+    safe_name = re.sub(r'[<>:"/\\|?*]', '_', pl["name"]).strip() or "playlist"
+    zip_out = os.path.join(tempfile.gettempdir(), f"Mazekty_{safe_name}.zip")
+    loop = asyncio.get_running_loop()
+    zip_path = await loop.run_in_executor(
+        None,
+        lambda: YouTubeDownloader.create_playlist_zip(target_dir, file_names=pl.get("tracks", []), output_zip=zip_out)
+    )
+    return FileResponse(zip_path, media_type="application/zip", filename=f"{safe_name}.zip")
+
 @app.post("/api/analyze")
 async def analyze_url(req: AnalyzeRequest, request: Request):
     client_ip = request.client.host if request.client else "127.0.0.1"
@@ -1405,7 +1684,7 @@ async def delete_cookies_api():
 # AUTO-UPDATE ENGINE (GITHUB RELEASES)
 # ==========================================
 
-APP_VERSION = "1.5.7"
+APP_VERSION = "1.5.8"
 GITHUB_REPO = "AlAhmedElHamed/Mazekty"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 

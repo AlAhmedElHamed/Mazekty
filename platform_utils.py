@@ -66,6 +66,10 @@ def get_cookies_path() -> str:
     """Returns the persistent path to cookies.txt in user data directory."""
     return os.path.join(get_user_data_dir(), "cookies.txt")
 
+def get_playlists_path() -> str:
+    """Returns the persistent path to playlists.json in user data directory."""
+    return os.path.join(get_user_data_dir(), "playlists.json")
+
 def get_default_download_dir(fallback_base: Optional[str] = None) -> str:
     """Returns sensible default download folder per OS, isolated from program files."""
     user_home = os.path.expanduser("~")
@@ -894,6 +898,180 @@ def sync_playlist_to_apple_music(file_paths: List[str], playlist_name: str = "Ma
         "synced_count": synced,
         "failed_count": failed,
         "total": len(file_paths)
+    }
+
+def detect_usb_storage_drives() -> List[Dict[str, Any]]:
+    """Detects removable USB flash drives (ideal for Car USB stereo & media sync) across OSes."""
+    drives: List[Dict[str, Any]] = []
+
+    if CURRENT_OS == "Windows":
+        try:
+            import ctypes
+            kernel32 = ctypes.windll.kernel32
+            bitmask = kernel32.GetLogicalDrives()
+            for i in range(26):
+                if not (bitmask & (1 << i)):
+                    continue
+                letter = chr(65 + i)
+                root_path = f"{letter}:\\"
+                drive_type = kernel32.GetDriveTypeW(root_path)
+                # DRIVE_REMOVABLE = 2
+                if drive_type != 2:
+                    continue
+                vol_buf = ctypes.create_unicode_buffer(261)
+                fs_buf = ctypes.create_unicode_buffer(261)
+                ok = kernel32.GetVolumeInformationW(
+                    root_path, vol_buf, 261, None, None, None, fs_buf, 261
+                )
+                label = vol_buf.value.strip() if ok and vol_buf.value.strip() else f"USB Drive ({letter}:)"
+                fs_name = fs_buf.value.strip() if ok and fs_buf.value.strip() else "USB"
+                try:
+                    usage = shutil.disk_usage(root_path)
+                    free_gb = round(usage.free / (1024 ** 3), 2)
+                    total_gb = round(usage.total / (1024 ** 3), 2)
+                except Exception:
+                    free_gb, total_gb = 0.0, 0.0
+                drives.append({
+                    "path": root_path,
+                    "name": label,
+                    "letter": f"{letter}:",
+                    "filesystem": fs_name,
+                    "free_gb": free_gb,
+                    "total_gb": total_gb
+                })
+        except Exception as e:
+            print(f"Windows USB drive detection error: {e}")
+
+    elif CURRENT_OS == "Darwin":
+        volumes_dir = "/Volumes"
+        if os.path.isdir(volumes_dir):
+            for entry in os.scandir(volumes_dir):
+                if not entry.is_dir() or entry.name.startswith("."):
+                    continue
+                full = entry.path
+                if os.path.realpath(full) == "/":
+                    continue
+                try:
+                    if os.path.ismount(full):
+                        usage = shutil.disk_usage(full)
+                        drives.append({
+                            "path": full,
+                            "name": entry.name,
+                            "letter": entry.name,
+                            "filesystem": "Volume",
+                            "free_gb": round(usage.free / (1024 ** 3), 2),
+                            "total_gb": round(usage.total / (1024 ** 3), 2)
+                        })
+                except Exception:
+                    pass
+
+    elif CURRENT_OS == "Linux":
+        user = os.environ.get("USER", "")
+        candidate_roots = [
+            f"/media/{user}" if user else "",
+            f"/run/media/{user}" if user else "",
+            "/media",
+            "/mnt"
+        ]
+        seen = set()
+        for base in candidate_roots:
+            if not base or not os.path.isdir(base):
+                continue
+            for entry in os.scandir(base):
+                if not entry.is_dir() or entry.name.startswith("."):
+                    continue
+                real_p = os.path.realpath(entry.path)
+                if real_p in seen:
+                    continue
+                try:
+                    if os.path.ismount(real_p):
+                        seen.add(real_p)
+                        usage = shutil.disk_usage(real_p)
+                        drives.append({
+                            "path": real_p,
+                            "name": entry.name,
+                            "letter": entry.name,
+                            "filesystem": "USB",
+                            "free_gb": round(usage.free / (1024 ** 3), 2),
+                            "total_gb": round(usage.total / (1024 ** 3), 2)
+                        })
+                except Exception:
+                    pass
+
+    return drives
+
+def _sanitize_car_usb_filename(filename: str) -> str:
+    """Sanitize filename for FAT32/exFAT Car USB stereo compatibility."""
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', filename).strip(" .")
+    return cleaned or "track"
+
+def sync_to_usb_drive(
+    target_drive_path: str,
+    file_paths: List[str],
+    folder_name: str = "Mazekty",
+    create_m3u: bool = True,
+    preserve_order: bool = False
+) -> Dict[str, Any]:
+    """Copy audio and video files to a USB flash drive for Car stereo / offline playback."""
+    if not target_drive_path or not os.path.exists(target_drive_path):
+        return {"success": False, "message": "مسار الفلاشة غير موجود أو غير متصل"}
+
+    clean_folder = _sanitize_car_usb_filename(folder_name or "Mazekty")
+    dest_dir = os.path.join(os.path.abspath(target_drive_path), clean_folder)
+    try:
+        os.makedirs(dest_dir, exist_ok=True)
+    except Exception as e:
+        return {"success": False, "message": f"تعذر إنشاء المجلد على الفلاشة: {e}"}
+
+    copied = 0
+    skipped = 0
+    failed = 0
+    total_bytes = 0
+    m3u_entries: List[str] = []
+
+    for idx, src in enumerate(file_paths, start=1):
+        if not os.path.isfile(src):
+            failed += 1
+            continue
+        base_name = _sanitize_car_usb_filename(os.path.basename(src))
+        if preserve_order:
+            prefix = f"{idx:02d} - "
+            if not base_name.startswith(prefix):
+                base_name = f"{prefix}{base_name}"
+
+        dest_file = os.path.join(dest_dir, base_name)
+        try:
+            src_size = os.path.getsize(src)
+            if os.path.isfile(dest_file) and os.path.getsize(dest_file) == src_size:
+                skipped += 1
+            else:
+                shutil.copy2(src, dest_file)
+                copied += 1
+                total_bytes += src_size
+            m3u_entries.append(base_name)
+        except Exception:
+            failed += 1
+
+    m3u_path = ""
+    if create_m3u and m3u_entries:
+        try:
+            m3u_path = os.path.join(dest_dir, f"{clean_folder}.m3u")
+            with open(m3u_path, "w", encoding="utf-8") as f:
+                f.write("#EXTM3U\n")
+                for rel_name in m3u_entries:
+                    f.write(f"{rel_name}\n")
+        except Exception:
+            m3u_path = ""
+
+    return {
+        "success": True,
+        "dest_dir": dest_dir,
+        "copied": copied,
+        "skipped": skipped,
+        "failed": failed,
+        "total": len(file_paths),
+        "copied_mb": round(total_bytes / (1024 * 1024), 2),
+        "m3u_path": m3u_path
     }
 
 def choose_folder_dialog(initial_dir: Optional[str] = None) -> Optional[str]:

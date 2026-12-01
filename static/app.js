@@ -67,7 +67,38 @@ const i18n = {
     "nav_downloader": "Downloader",
     "nav_search": "Direct Search",
     "nav_library": "Audio Library",
+    "nav_videos": "Video Hub",
+    "nav_playlists": "Playlists",
     "nav_studio": "Pro Studio",
+    "videos_title": "Video Library & Studio",
+    "videos_filter_placeholder": "Search downloaded MP4 videos...",
+    "empty_videos": "No MP4 videos downloaded yet.",
+    "btn_video_extract_audio": "Extract Audio",
+    "btn_video_compress": "Compress 720p (Car/Mobile)",
+    "video_trim_label": "Trim Video (Seconds):",
+    "btn_video_trim": "Trim & Save MP4",
+    "btn_sync_car_usb": "Sync to Car USB",
+    "playlists_list_title": "Playlists",
+    "playlist_create_placeholder": "Playlist name (e.g. Car, Gym)...",
+    "btn_create_playlist": "Create",
+    "empty_playlists": "Create your first playlist to organize, play, or sync to a Car USB.",
+    "select_playlist_prompt": "Select a Playlist",
+    "btn_play_all": "Play All",
+    "btn_shuffle": "Shuffle",
+    "btn_add_to_playlist": "Add to Playlist",
+    "empty_playlist_tracks": "Select a playlist or add audio/video files to it.",
+    "car_usb_title": "Car USB Flash Drive Sync (Audio + Video + M3U)",
+    "car_usb_subtitle": "Auto-detect USB flash drives and copy audio/video library or playlists ready for car stereos.",
+    "btn_scan_usb": "Scan USB Drives",
+    "car_usb_drive_label": "Detected USB Flash Drive:",
+    "car_usb_source_label": "Source to Sync:",
+    "car_usb_all_library": "📚 Entire Library (Audio + Videos)",
+    "car_usb_folder_label": "Folder Name on USB:",
+    "car_usb_include_audio": "🎵 Include Audio Files",
+    "car_usb_include_videos": "🎬 Include Videos (MP4)",
+    "car_usb_create_m3u": "📜 Generate Car .m3u Playlist",
+    "car_usb_preserve_order": "🔢 Number Files to Keep Order (01 - ...)",
+    "btn_sync_to_usb_now": "Start Transfer to Car USB Now",
     "nav_settings": "Settings",
     "links_label": "YouTube Links (Video, Playlist, or Multiple URLs):",
     "btn_paste": "📋 Paste from Clipboard",
@@ -340,7 +371,38 @@ const i18n = {
     "nav_downloader": "التحميل السريع",
     "nav_search": "البحث المباشر",
     "nav_library": "المكتبة الصوتية",
+    "nav_videos": "مكتبة الفيديو",
+    "nav_playlists": "قوائم التشغيل",
     "nav_studio": "استوديو برو",
+    "videos_title": "مكتبة الفيديو والاستوديو المرئي",
+    "videos_filter_placeholder": "ابحث في الفيديوهات المحملة...",
+    "empty_videos": "لا توجد فيديوهات MP4 محملة حالياً.",
+    "btn_video_extract_audio": "استخراج الصوت",
+    "btn_video_compress": "ضغط 720p للسيارة/الموبايل",
+    "video_trim_label": "قص فيديو (ثواني):",
+    "btn_video_trim": "قص وحفظ MP4",
+    "btn_sync_car_usb": "نقل لفلاشة السيارة",
+    "playlists_list_title": "قوائم التشغيل",
+    "playlist_create_placeholder": "اسم القائمة (مثلاً: السيارة، الجيم)...",
+    "btn_create_playlist": "إنشاء",
+    "empty_playlists": "أنشئ أول قائمة تشغيل لإدارتها وتشغيلها أو نقلها لفلاشة السيارة.",
+    "select_playlist_prompt": "اختر قائمة تشغيل",
+    "btn_play_all": "تشغيل الكل",
+    "btn_shuffle": "عشوائي",
+    "btn_add_to_playlist": "إضافة للقائمة",
+    "empty_playlist_tracks": "اختر قائمة تشغيل أو أضف مقاطع صوتية وفيديوهات إليها.",
+    "car_usb_title": "مزامنة فلاشة السيارة وذاكرة USB (صوت + فيديو + M3U)",
+    "car_usb_subtitle": "كشف تلقائي لفلاشات USB ونقل مكتبة الأغاني والفيديوهات أو قوائم التشغيل بصيغ متوافقة مع شاشات ومسجلات السيارات",
+    "btn_scan_usb": "فحص الفلاشات",
+    "car_usb_drive_label": "فلاشة USB المكتشفة:",
+    "car_usb_source_label": "المصدر المطلوب نقله:",
+    "car_usb_all_library": "📚 كل المكتبة (أغاني + فيديوهات)",
+    "car_usb_folder_label": "اسم المجلد على الفلاشة:",
+    "car_usb_include_audio": "🎵 تضمين ملفات الصوت",
+    "car_usb_include_videos": "🎬 تضمين الفيديوهات (MP4)",
+    "car_usb_create_m3u": "📜 إنشاء ملف بلاي ليست (.m3u) للسيارة",
+    "car_usb_preserve_order": "🔢 ترقيم الملفات للحفاظ على الترتيب (01 - ...)",
+    "btn_sync_to_usb_now": "بدء النقل والمزامنة لفلاشة السيارة الآن",
     "nav_settings": "الإعدادات",
     "links_label": "روابط اليوتيوب (فيديو، بلاي ليست، أو عدة روابط):",
     "btn_paste": "📋 لصق من الحافظة",
@@ -2512,34 +2574,27 @@ function switchView(viewName) {
 
   showTopProgress();
 
-  if (viewName === 'library' || viewName === 'studio') {
+  if (viewName === 'library' || viewName === 'studio' || viewName === 'videos' || viewName === 'playlists') {
     showViewSpinner();
-    const p = fetchLibrary();
-    if (p && p.finally) {
-      p.finally(() => {
-        hideViewSpinner();
-        hideTopProgress();
-      });
-    } else {
-      setTimeout(() => {
-        hideViewSpinner();
-        hideTopProgress();
-      }, 300);
-    }
+    const p = Promise.all([
+      fetchLibrary(),
+      viewName === 'playlists' && typeof loadPlaylists === 'function' ? loadPlaylists() : Promise.resolve()
+    ]);
+    p.finally(() => {
+      hideViewSpinner();
+      hideTopProgress();
+    });
   } else if (viewName === 'sync') {
     showViewSpinner();
-    const p = loadSyncTabState();
-    if (p && p.finally) {
-      p.finally(() => {
-        hideViewSpinner();
-        hideTopProgress();
-      });
-    } else {
-      setTimeout(() => {
-        hideViewSpinner();
-        hideTopProgress();
-      }, 300);
-    }
+    const p = Promise.all([
+      loadSyncTabState(),
+      typeof refreshUsbDrives === 'function' ? refreshUsbDrives() : Promise.resolve(),
+      typeof loadPlaylists === 'function' ? loadPlaylists() : Promise.resolve()
+    ]);
+    p.finally(() => {
+      hideViewSpinner();
+      hideTopProgress();
+    });
   } else {
     setTimeout(() => {
       hideTopProgress();
@@ -2549,8 +2604,8 @@ function switchView(viewName) {
 
 // --- Dynamic Audio/Video Quality Selector Manager ---
 const lastSelectedQuality = {
-  downloader: { audio: '320', video: '1080' },
-  search: { audio: '320', video: '1080' },
+  downloader: { audio: '320', video: 'best' },
+  search: { audio: '320', video: 'best' },
   retry: { audio: '192', video: '720' }
 };
 
@@ -2878,7 +2933,9 @@ function setLanguage(lang) {
   syncAllQualitySelectors(true);
   if (cachedLibraryFiles && cachedLibraryFiles.length > 0) {
     renderLibrary();
+    if (typeof renderVideos === 'function') renderVideos();
   }
+  if (typeof renderPlaylists === 'function') renderPlaylists();
   if (typeof populateSyncFiles === 'function') populateSyncFiles();
 
   saveConfigToServer({ language: lang });
@@ -3595,8 +3652,10 @@ async function fetchLibrary() {
     cachedLibraryFiles = data.files || [];
     window.cachedLibraryFiles = cachedLibraryFiles;
     renderLibrary();
+    if (typeof renderVideos === 'function') renderVideos();
     populateStudioSelects();
     if (typeof populateSyncFiles === 'function') populateSyncFiles();
+    if (typeof populatePlaylistAddSelect === 'function') populatePlaylistAddSelect();
   } catch (e) {}
 }
 
@@ -3631,7 +3690,7 @@ function renderLibrary() {
   const filterText = (libraryFilterInput.value || '').toLowerCase();
   const sortMode = librarySortSelect.value;
 
-  let filtered = cachedLibraryFiles.filter(f => f.name.toLowerCase().includes(filterText));
+  let filtered = cachedLibraryFiles.filter(f => !f.is_video && f.name.toLowerCase().includes(filterText));
 
   filtered.sort((a, b) => {
     if (sortMode === 'date_desc') return b.modified - a.modified;
@@ -6141,3 +6200,609 @@ window.addEventListener('keydown', (e) => {
     }
   }
 });
+
+// ==========================================================================
+// VIDEO HUB CONTROLLER (VIEW 3B)
+// ==========================================================================
+const videosGrid = document.getElementById('videosGrid');
+const emptyVideos = document.getElementById('emptyVideos');
+const videosCountBadge = document.getElementById('videosCountBadge');
+const videoFilterInput = document.getElementById('videoFilterInput');
+const videoSortSelect = document.getElementById('videoSortSelect');
+const videoToolFileSelect = document.getElementById('videoToolFileSelect');
+const videoExtractFormatSelect = document.getElementById('videoExtractFormatSelect');
+const btnVideoExtractAudio = document.getElementById('btnVideoExtractAudio');
+const btnVideoCompress720 = document.getElementById('btnVideoCompress720');
+const videoTrimStart = document.getElementById('videoTrimStart');
+const videoTrimEnd = document.getElementById('videoTrimEnd');
+const btnVideoTrimNow = document.getElementById('btnVideoTrimNow');
+const btnRefreshVideos = document.getElementById('btnRefreshVideos');
+const btnOpenVideosFolder = document.getElementById('btnOpenVideosFolder');
+const btnVideosSyncUsb = document.getElementById('btnVideosSyncUsb');
+
+function extractVideoResolutionLabel(filename) {
+  const m = String(filename).match(/\[(\d{3,4}p|4K|2K|Video)\]/i);
+  if (m) {
+    const tag = m[1].toUpperCase();
+    if (tag === '2160P') return '4K • 2160p';
+    if (tag === '1440P') return '2K • 1440p';
+    return m[1];
+  }
+  return 'MP4';
+}
+
+function renderVideos() {
+  if (!videosGrid) return;
+  const filterText = ((videoFilterInput && videoFilterInput.value) || '').toLowerCase();
+  const sortMode = (videoSortSelect && videoSortSelect.value) || 'date_desc';
+
+  let videos = cachedLibraryFiles.filter(f => f.is_video);
+  if (videosCountBadge) videosCountBadge.textContent = String(videos.length);
+
+  if (videoToolFileSelect) {
+    const prev = videoToolFileSelect.value;
+    videoToolFileSelect.innerHTML = '';
+    videos.forEach(v => {
+      const opt = document.createElement('option');
+      opt.value = v.name;
+      opt.textContent = v.name;
+      videoToolFileSelect.appendChild(opt);
+    });
+    if (prev && videos.some(v => v.name === prev)) videoToolFileSelect.value = prev;
+  }
+
+  let filtered = videos.filter(f => f.name.toLowerCase().includes(filterText));
+  filtered.sort((a, b) => {
+    if (sortMode === 'date_desc') return b.modified - a.modified;
+    if (sortMode === 'date_asc') return a.modified - b.modified;
+    if (sortMode === 'name_asc') return a.name.localeCompare(b.name);
+    if (sortMode === 'size_desc') return b.size_mb - a.size_mb;
+    return 0;
+  });
+
+  videosGrid.innerHTML = '';
+  if (filtered.length === 0) {
+    if (emptyVideos) {
+      emptyVideos.style.display = 'block';
+      videosGrid.appendChild(emptyVideos);
+    }
+    return;
+  }
+
+  filtered.forEach(v => {
+    const card = document.createElement('div');
+    card.className = 'video-card glass-card';
+    const resTag = extractVideoResolutionLabel(v.name);
+    const watchLbl = getT('btn_play_video', '🎬 Watch');
+    const extractLbl = getT('btn_video_extract_audio', '🎵 Extract Audio');
+
+    card.innerHTML = `
+      <div class="video-card-banner" title="${escapeHtml(v.name)}">
+        <span class="video-res-badge">${escapeHtml(resTag)}</span>
+        <div class="video-card-play-orb">▶</div>
+        <span class="video-size-badge">${v.size_mb} MB</span>
+      </div>
+      <div class="video-card-body">
+        <h4 class="video-card-title" title="${escapeHtml(v.name)}">${escapeHtml(v.name)}</h4>
+        <div class="video-card-actions">
+          <button type="button" class="btn-mini-action btn-play-item">${watchLbl}</button>
+          <button type="button" class="btn-mini-action btn-extract-vid">${extractLbl}</button>
+          <button type="button" class="btn-mini-action btn-usb-vid" title="${escapeHtml(getT('btn_sync_car_usb', 'Sync to Car USB'))}">🚗</button>
+        </div>
+      </div>
+    `;
+    card.querySelector('.video-card-banner')?.addEventListener('click', () => openVideoModal(v.name));
+    card.querySelector('.btn-play-item')?.addEventListener('click', () => openVideoModal(v.name));
+    card.querySelector('.btn-extract-vid')?.addEventListener('click', () => runExtractAudioFromVideo(v.name));
+    card.querySelector('.btn-usb-vid')?.addEventListener('click', () => {
+      switchView('sync');
+      const cardEl = document.getElementById('carUsbSyncCard');
+      if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth' });
+    });
+    videosGrid.appendChild(card);
+  });
+}
+
+async function runExtractAudioFromVideo(filename) {
+  if (!filename) return;
+  const fmt = (videoExtractFormatSelect && videoExtractFormatSelect.value) || 'mp3';
+  playUiSound('pop');
+  showAppToast(currentLang === 'ar' ? '⏳ جاري استخراج الصوت...' : '⏳ Extracting audio...', 2500);
+  try {
+    const res = await fetch('/api/video/extract-audio', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: filename,
+        target_format: fmt,
+        bitrate: '320',
+        folder: topFolderLabel.title || null
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Extract failed');
+    playUiSound('success');
+    triggerConfetti();
+    showAppToast(`✓ ${data.filename}`, 3500);
+    fetchLibrary();
+  } catch (e) {
+    alert(e.message);
+  }
+}
+
+if (videoFilterInput) videoFilterInput.addEventListener('input', renderVideos);
+if (videoSortSelect) videoSortSelect.addEventListener('change', renderVideos);
+if (btnRefreshVideos) btnRefreshVideos.addEventListener('click', () => { playUiSound('pop'); fetchLibrary(); });
+if (btnOpenVideosFolder) btnOpenVideosFolder.addEventListener('click', openCurrentFolder);
+if (btnVideosSyncUsb) {
+  btnVideosSyncUsb.addEventListener('click', () => {
+    playUiSound('pop');
+    switchView('sync');
+    setTimeout(() => document.getElementById('carUsbSyncCard')?.scrollIntoView({ behavior: 'smooth' }), 150);
+  });
+}
+if (btnVideoExtractAudio) {
+  btnVideoExtractAudio.addEventListener('click', () => {
+    if (videoToolFileSelect && videoToolFileSelect.value) runExtractAudioFromVideo(videoToolFileSelect.value);
+  });
+}
+if (btnVideoCompress720) {
+  btnVideoCompress720.addEventListener('click', async () => {
+    const fname = videoToolFileSelect && videoToolFileSelect.value;
+    if (!fname) return;
+    playUiSound('pop');
+    btnVideoCompress720.disabled = true;
+    try {
+      const res = await fetch('/api/video/compress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: fname, max_height: 720, folder: topFolderLabel.title || null })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Compress failed');
+      playUiSound('success');
+      triggerConfetti();
+      alert(`📦 ${data.filename}`);
+      fetchLibrary();
+    } catch (e) {
+      alert(e.message);
+    } finally {
+      btnVideoCompress720.disabled = false;
+    }
+  });
+}
+if (btnVideoTrimNow) {
+  btnVideoTrimNow.addEventListener('click', async () => {
+    const fname = videoToolFileSelect && videoToolFileSelect.value;
+    if (!fname) return;
+    playUiSound('pop');
+    btnVideoTrimNow.disabled = true;
+    try {
+      const res = await fetch('/api/video/trim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: fname,
+          start: parseFloat(videoTrimStart?.value || '0') || 0,
+          end: parseFloat(videoTrimEnd?.value || '30') || 30,
+          folder: topFolderLabel.title || null
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Trim failed');
+      playUiSound('success');
+      triggerConfetti();
+      alert(`✂️ ${data.filename}`);
+      fetchLibrary();
+    } catch (e) {
+      alert(e.message);
+    } finally {
+      btnVideoTrimNow.disabled = false;
+    }
+  });
+}
+
+// ==========================================================================
+// PLAYLISTS MANAGER & SEQUENTIAL PLAYBACK CONTROLLER (VIEW 3C)
+// ==========================================================================
+const newPlaylistNameInput = document.getElementById('newPlaylistNameInput');
+const btnCreatePlaylist = document.getElementById('btnCreatePlaylist');
+const playlistsListEl = document.getElementById('playlistsList');
+const activePlaylistTitle = document.getElementById('activePlaylistTitle');
+const activePlaylistCount = document.getElementById('activePlaylistCount');
+const playlistAddTrackSelect = document.getElementById('playlistAddTrackSelect');
+const btnAddTrackToPlaylist = document.getElementById('btnAddTrackToPlaylist');
+const playlistTracksList = document.getElementById('playlistTracksList');
+const btnPlayPlaylistAll = document.getElementById('btnPlayPlaylistAll');
+const btnShufflePlaylist = document.getElementById('btnShufflePlaylist');
+const btnExportPlaylistM3U = document.getElementById('btnExportPlaylistM3U');
+const btnDownloadPlaylistZip = document.getElementById('btnDownloadPlaylistZip');
+const btnSyncPlaylistCarUsb = document.getElementById('btnSyncPlaylistCarUsb');
+const btnDeletePlaylist = document.getElementById('btnDeletePlaylist');
+
+let cachedPlaylists = [];
+let activePlaylistId = null;
+let playbackQueue = [];
+let playbackQueueIdx = -1;
+
+function populatePlaylistAddSelect() {
+  if (!playlistAddTrackSelect) return;
+  playlistAddTrackSelect.innerHTML = '';
+  cachedLibraryFiles.forEach(f => {
+    const opt = document.createElement('option');
+    opt.value = f.name;
+    opt.textContent = `${f.is_video ? '🎬' : '🎵'} ${f.name}`;
+    playlistAddTrackSelect.appendChild(opt);
+  });
+}
+
+function populateUsbPlaylistDropdown() {
+  const usbPlaylistSelect = document.getElementById('usbPlaylistSelect');
+  if (!usbPlaylistSelect) return;
+  const prev = usbPlaylistSelect.value;
+  usbPlaylistSelect.innerHTML = `<option value="__all__">${getT('car_usb_all_library', '📚 Entire Library (Audio + Videos)')}</option>`;
+  cachedPlaylists.forEach(pl => {
+    const opt = document.createElement('option');
+    opt.value = pl.id;
+    opt.textContent = `🎶 ${pl.name} (${(pl.tracks || []).length})`;
+    usbPlaylistSelect.appendChild(opt);
+  });
+  if (prev && Array.from(usbPlaylistSelect.options).some(o => o.value === prev)) {
+    usbPlaylistSelect.value = prev;
+  }
+}
+
+async function loadPlaylists() {
+  try {
+    const res = await fetch('/api/playlists');
+    const data = await res.json();
+    cachedPlaylists = data.playlists || [];
+    if (!activePlaylistId && cachedPlaylists.length > 0) {
+      activePlaylistId = cachedPlaylists[0].id;
+    } else if (activePlaylistId && !cachedPlaylists.some(p => p.id === activePlaylistId)) {
+      activePlaylistId = cachedPlaylists.length > 0 ? cachedPlaylists[0].id : null;
+    }
+    renderPlaylists();
+    populateUsbPlaylistDropdown();
+  } catch (e) {}
+}
+
+function renderPlaylists() {
+  if (!playlistsListEl) return;
+  playlistsListEl.innerHTML = '';
+  if (cachedPlaylists.length === 0) {
+    playlistsListEl.innerHTML = `<div class="empty-state"><p>${getT('empty_playlists', 'Create a playlist')}</p></div>`;
+  } else {
+    cachedPlaylists.forEach(pl => {
+      const card = document.createElement('div');
+      card.className = `playlist-row-card ${pl.id === activePlaylistId ? 'active' : ''}`;
+      card.innerHTML = `
+        <span class="playlist-row-name">🎶 ${escapeHtml(pl.name)}</span>
+        <span class="playlist-row-count">${(pl.tracks || []).length}</span>
+      `;
+      card.addEventListener('click', () => {
+        playUiSound('pop');
+        activePlaylistId = pl.id;
+        renderPlaylists();
+      });
+      playlistsListEl.appendChild(card);
+    });
+  }
+  renderActivePlaylistTracks();
+}
+
+function renderActivePlaylistTracks() {
+  if (!playlistTracksList) return;
+  const pl = cachedPlaylists.find(p => p.id === activePlaylistId);
+  if (!pl) {
+    if (activePlaylistTitle) activePlaylistTitle.textContent = getT('select_playlist_prompt', 'Select a Playlist');
+    if (activePlaylistCount) activePlaylistCount.textContent = '0';
+    playlistTracksList.innerHTML = `<div class="empty-state"><p>${getT('empty_playlist_tracks', 'Select a playlist or add files.')}</p></div>`;
+    return;
+  }
+
+  if (activePlaylistTitle) activePlaylistTitle.textContent = `🎶 ${pl.name}`;
+  const tracks = pl.tracks || [];
+  if (activePlaylistCount) activePlaylistCount.textContent = String(tracks.length);
+
+  playlistTracksList.innerHTML = '';
+  if (tracks.length === 0) {
+    playlistTracksList.innerHTML = `<div class="empty-state"><p>${getT('empty_playlist_tracks', 'No tracks in this playlist yet.')}</p></div>`;
+    return;
+  }
+
+  tracks.forEach((fname, idx) => {
+    const isVid = fname.toLowerCase().endsWith('.mp4');
+    const row = document.createElement('div');
+    row.className = 'library-item-card glass-card';
+    row.innerHTML = `
+      <div class="library-item-left">
+        <span class="preview-index-tag">#${idx + 1}</span>
+        <span class="file-type-icon ${isVid ? 'is-video' : ''}">${isVid ? '🎬' : '🎵'}</span>
+        <div class="file-details">
+          <span class="file-name" title="${escapeHtml(fname)}">${escapeHtml(fname)}</span>
+        </div>
+      </div>
+      <div class="track-actions-cell">
+        <button type="button" class="btn-mini-action btn-play-item">▶️</button>
+        <button type="button" class="btn-mini-action btn-move-up" title="Up">⬆️</button>
+        <button type="button" class="btn-mini-action btn-move-down" title="Down">⬇️</button>
+        <button type="button" class="btn-mini-action btn-remove-pl" title="Remove">✕</button>
+      </div>
+    `;
+    row.querySelector('.btn-play-item')?.addEventListener('click', () => {
+      if (isVid) openVideoModal(fname);
+      else playAudioTrack(fname);
+    });
+    row.querySelector('.btn-move-up')?.addEventListener('click', () => reorderActivePlaylist(idx, -1));
+    row.querySelector('.btn-move-down')?.addEventListener('click', () => reorderActivePlaylist(idx, 1));
+    row.querySelector('.btn-remove-pl')?.addEventListener('click', () => removeTrackFromActivePlaylist(idx));
+    playlistTracksList.appendChild(row);
+  });
+}
+
+async function saveActivePlaylistTracks(newTracks) {
+  if (!activePlaylistId) return;
+  const res = await fetch(`/api/playlists/${activePlaylistId}/tracks`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tracks: newTracks })
+  });
+  const data = await res.json();
+  if (res.ok && data.playlists) {
+    cachedPlaylists = data.playlists;
+    renderPlaylists();
+    populateUsbPlaylistDropdown();
+  }
+}
+
+async function reorderActivePlaylist(index, delta) {
+  const pl = cachedPlaylists.find(p => p.id === activePlaylistId);
+  if (!pl) return;
+  const arr = [...(pl.tracks || [])];
+  const target = index + delta;
+  if (target < 0 || target >= arr.length) return;
+  [arr[index], arr[target]] = [arr[target], arr[index]];
+  playUiSound('pop');
+  await saveActivePlaylistTracks(arr);
+}
+
+async function removeTrackFromActivePlaylist(index) {
+  const pl = cachedPlaylists.find(p => p.id === activePlaylistId);
+  if (!pl) return;
+  const arr = [...(pl.tracks || [])];
+  arr.splice(index, 1);
+  playUiSound('pop');
+  await saveActivePlaylistTracks(arr);
+}
+
+if (btnCreatePlaylist) {
+  btnCreatePlaylist.addEventListener('click', async () => {
+    const name = (newPlaylistNameInput && newPlaylistNameInput.value.trim()) || '';
+    if (!name) return;
+    playUiSound('pop');
+    const res = await fetch('/api/playlists', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      cachedPlaylists = data.playlists || [];
+      activePlaylistId = data.playlist?.id || activePlaylistId;
+      if (newPlaylistNameInput) newPlaylistNameInput.value = '';
+      renderPlaylists();
+      populateUsbPlaylistDropdown();
+    }
+  });
+}
+
+if (btnAddTrackToPlaylist) {
+  btnAddTrackToPlaylist.addEventListener('click', async () => {
+    if (!activePlaylistId || !playlistAddTrackSelect || !playlistAddTrackSelect.value) return;
+    playUiSound('pop');
+    const res = await fetch(`/api/playlists/${activePlaylistId}/tracks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tracks: [playlistAddTrackSelect.value] })
+    });
+    const data = await res.json();
+    if (res.ok && data.playlists) {
+      cachedPlaylists = data.playlists;
+      renderPlaylists();
+      populateUsbPlaylistDropdown();
+    }
+  });
+}
+
+if (btnDeletePlaylist) {
+  btnDeletePlaylist.addEventListener('click', async () => {
+    if (!activePlaylistId) return;
+    if (!confirm(currentLang === 'ar' ? 'حذف قائمة التشغيل المحددة؟' : 'Delete this playlist?')) return;
+    const res = await fetch(`/api/playlists/${activePlaylistId}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.ok) {
+      cachedPlaylists = data.playlists || [];
+      activePlaylistId = cachedPlaylists.length > 0 ? cachedPlaylists[0].id : null;
+      renderPlaylists();
+      populateUsbPlaylistDropdown();
+    }
+  });
+}
+
+function startPlaylistPlayback(shuffle = false) {
+  const pl = cachedPlaylists.find(p => p.id === activePlaylistId);
+  if (!pl || !pl.tracks || pl.tracks.length === 0) return;
+  const audioTracks = pl.tracks.filter(t => !t.toLowerCase().endsWith('.mp4'));
+  const list = audioTracks.length > 0 ? [...audioTracks] : [...pl.tracks];
+  if (shuffle) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+  }
+  playbackQueue = list;
+  playbackQueueIdx = 0;
+  playAudioTrack(playbackQueue[0]);
+  showAppToast(`🎶 ${pl.name} (${playbackQueue.length})`, 2000);
+}
+
+if (globalAudioPlayer) {
+  globalAudioPlayer.addEventListener('ended', () => {
+    if (playbackQueue.length > 0 && playbackQueueIdx + 1 < playbackQueue.length) {
+      playbackQueueIdx += 1;
+      playAudioTrack(playbackQueue[playbackQueueIdx]);
+    }
+  });
+}
+
+if (btnPlayPlaylistAll) btnPlayPlaylistAll.addEventListener('click', () => startPlaylistPlayback(false));
+if (btnShufflePlaylist) btnShufflePlaylist.addEventListener('click', () => startPlaylistPlayback(true));
+if (btnExportPlaylistM3U) {
+  btnExportPlaylistM3U.addEventListener('click', async () => {
+    if (!activePlaylistId) return;
+    const res = await fetch(`/api/playlists/${activePlaylistId}/export-m3u?folder=${encodeURIComponent(topFolderLabel.title || '')}`, { method: 'POST' });
+    const data = await res.json();
+    if (res.ok) {
+      playUiSound('success');
+      triggerConfetti();
+      alert(`📜 ${data.file}`);
+    }
+  });
+}
+if (btnDownloadPlaylistZip) {
+  btnDownloadPlaylistZip.addEventListener('click', () => {
+    if (!activePlaylistId) return;
+    window.location.href = `/api/playlists/${activePlaylistId}/download-zip?folder=${encodeURIComponent(topFolderLabel.title || '')}`;
+  });
+}
+if (btnSyncPlaylistCarUsb) {
+  btnSyncPlaylistCarUsb.addEventListener('click', () => {
+    const sel = document.getElementById('usbPlaylistSelect');
+    if (sel && activePlaylistId) sel.value = activePlaylistId;
+    const pl = cachedPlaylists.find(p => p.id === activePlaylistId);
+    const folderIn = document.getElementById('usbTargetFolderName');
+    if (pl && folderIn) folderIn.value = pl.name;
+    switchView('sync');
+    setTimeout(() => document.getElementById('carUsbSyncCard')?.scrollIntoView({ behavior: 'smooth' }), 150);
+  });
+}
+
+// ==========================================================================
+// CAR USB FLASH DRIVE SYNC CONTROLLER
+// ==========================================================================
+const usbDriveSelect = document.getElementById('usbDriveSelect');
+const btnRefreshUsbDrives = document.getElementById('btnRefreshUsbDrives');
+const btnBrowseUsbDrive = document.getElementById('btnBrowseUsbDrive');
+const usbPlaylistSelect = document.getElementById('usbPlaylistSelect');
+const usbTargetFolderName = document.getElementById('usbTargetFolderName');
+const usbIncludeAudio = document.getElementById('usbIncludeAudio');
+const usbIncludeVideos = document.getElementById('usbIncludeVideos');
+const usbCreateM3u = document.getElementById('usbCreateM3u');
+const usbPreserveOrder = document.getElementById('usbPreserveOrder');
+const btnSyncToCarUsb = document.getElementById('btnSyncToCarUsb');
+const usbSyncFeedback = document.getElementById('usbSyncFeedback');
+
+async function refreshUsbDrives() {
+  if (!usbDriveSelect) return;
+  try {
+    const res = await fetch('/api/sync/usb-drives');
+    const data = await res.json();
+    const drives = data.drives || [];
+    const prev = usbDriveSelect.value;
+    usbDriveSelect.innerHTML = '';
+    if (drives.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = currentLang === 'ar'
+        ? '⚠️ لم يتم العثور على فلاشة USB (أدخل الفلاشة أو اختر مجلداً يدوياً)'
+        : '⚠️ No USB Flash Drive detected (insert drive or choose folder)';
+      usbDriveSelect.appendChild(opt);
+    } else {
+      drives.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.path;
+        opt.textContent = `💾 ${d.letter} — ${d.name} (${d.free_gb} GB free • ${d.filesystem})`;
+        usbDriveSelect.appendChild(opt);
+      });
+      if (prev && drives.some(d => d.path === prev)) usbDriveSelect.value = prev;
+    }
+  } catch (e) {}
+}
+
+if (btnRefreshUsbDrives) {
+  btnRefreshUsbDrives.addEventListener('click', () => {
+    playUiSound('pop');
+    refreshUsbDrives();
+  });
+}
+
+if (btnBrowseUsbDrive) {
+  btnBrowseUsbDrive.addEventListener('click', async () => {
+    playUiSound('pop');
+    try {
+      const res = await fetch('/api/select-folder', { method: 'POST' });
+      const data = await res.json();
+      if (data.folder && usbDriveSelect) {
+        const opt = document.createElement('option');
+        opt.value = data.folder;
+        opt.textContent = `📂 ${data.folder}`;
+        opt.selected = true;
+        usbDriveSelect.prepend(opt);
+      }
+    } catch (e) {}
+  });
+}
+
+if (btnSyncToCarUsb) {
+  btnSyncToCarUsb.addEventListener('click', async () => {
+    const drivePath = usbDriveSelect ? usbDriveSelect.value : '';
+    if (!drivePath) {
+      alert(currentLang === 'ar' ? 'يرجى توصيل فلاشة USB أو اختيار مجلدها أولاً.' : 'Please connect a USB flash drive or pick its folder first.');
+      return;
+    }
+    playUiSound('pop');
+    btnSyncToCarUsb.disabled = true;
+    const plId = usbPlaylistSelect && usbPlaylistSelect.value !== '__all__' ? usbPlaylistSelect.value : null;
+
+    try {
+      const res = await fetch('/api/sync/usb-drive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          drive_path: drivePath,
+          folder_name: (usbTargetFolderName && usbTargetFolderName.value.trim()) || 'Mazekty',
+          include_audio: usbIncludeAudio ? usbIncludeAudio.checked : true,
+          include_videos: usbIncludeVideos ? usbIncludeVideos.checked : true,
+          create_m3u: usbCreateM3u ? usbCreateM3u.checked : true,
+          preserve_order: usbPreserveOrder ? usbPreserveOrder.checked : false,
+          playlist_id: plId,
+          folder: topFolderLabel.title || null
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || data.message || 'USB sync failed');
+
+      playUiSound('success');
+      triggerConfetti();
+      if (usbSyncFeedback) {
+        usbSyncFeedback.className = 'sync-feedback-box';
+        usbSyncFeedback.classList.remove('hidden');
+        usbSyncFeedback.textContent = currentLang === 'ar'
+          ? `🚗 تمت المزامنة بنجاح إلى ${data.dest_dir} — نُسخ ${data.copied} ملف (${data.copied_mb} MB)، تم تخطي الموجود: ${data.skipped}`
+          : `🚗 Synced to ${data.dest_dir} — Copied ${data.copied} files (${data.copied_mb} MB), skipped ${data.skipped}`;
+      }
+    } catch (e) {
+      playUiSound('error');
+      if (usbSyncFeedback) {
+        usbSyncFeedback.className = 'sync-feedback-box error';
+        usbSyncFeedback.classList.remove('hidden');
+        usbSyncFeedback.textContent = `⚠️ ${e.message}`;
+      }
+    } finally {
+      btnSyncToCarUsb.disabled = false;
+    }
+  });
+}
+
+loadPlaylists();

@@ -446,16 +446,15 @@ class YouTubeDownloader:
 
     @classmethod
     def _build_video_format_selector(cls, quality: Optional[str]) -> str:
-        """Build a yt-dlp format selector matching the requested video resolution with MP4/best fallbacks."""
+        """Build a yt-dlp format selector prioritizing target resolution over container before MP4 merge."""
         height = cls._normalize_video_height(quality)
         if height is not None:
             return (
-                f"bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]/"
+                f"bestvideo[height<={height}]+bestaudio[ext=m4a]/"
                 f"bestvideo[height<={height}]+bestaudio/"
-                f"best[height<={height}][ext=mp4]/"
                 f"best[height<={height}]/best"
             )
-        return "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best"
+        return "bestvideo+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
 
     def download_item(
         self,
@@ -1359,7 +1358,7 @@ class YouTubeDownloader:
         if not os.path.isdir(folder_path):
             raise FileNotFoundError("Directory not found")
 
-        valid_exts = (".mp3", ".m4a", ".wav", ".flac")
+        valid_exts = (".mp3", ".m4a", ".wav", ".flac", ".mp4")
         if file_names and len(file_names) > 0:
             target_files = [
                 os.path.join(folder_path, name)
@@ -1370,7 +1369,7 @@ class YouTubeDownloader:
             target_files = [
                 os.path.join(folder_path, entry.name)
                 for entry in os.scandir(folder_path)
-                if entry.is_file() and entry.name.lower().endswith(valid_exts)
+                if entry.is_file() and entry.name.lower().endswith((".mp3", ".m4a", ".wav", ".flac"))
             ]
 
         target_zip = output_zip or os.path.join(folder_path, "Mazekty_Playlist_Mobile.zip")
@@ -1379,3 +1378,93 @@ class YouTubeDownloader:
                 zf.write(tf, arcname=os.path.basename(tf))
 
         return target_zip
+
+    # ==========================================
+    # VIDEO HUB PROCESSING (LOCAL FFMPEG)
+    # ==========================================
+
+    @staticmethod
+    def extract_audio_from_video(
+        input_file: str,
+        output_file: str,
+        target_format: str = "mp3",
+        bitrate: str = "320"
+    ) -> bool:
+        """Extract high-resolution audio track from an MP4 video file using local FFmpeg."""
+        if not os.path.exists(input_file):
+            raise FileNotFoundError("Input video file not found")
+
+        fmt = (target_format or "mp3").lower().strip(".")
+        codec_map = {
+            "mp3": ("libmp3lame", f"{bitrate}k"),
+            "m4a": ("aac", f"{bitrate}k"),
+            "flac": ("flac", None),
+            "wav": ("pcm_s16le", None),
+        }
+        codec, br = codec_map.get(fmt, ("libmp3lame", f"{bitrate}k"))
+        cmd = [FFMPEG_PATH, "-y", "-i", input_file, "-vn", "-c:a", codec]
+        if br:
+            cmd.extend(["-b:a", br])
+        cmd.append(output_file)
+
+        res = run_silent_cmd(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"Video audio extraction error: {res.stderr}")
+        return True
+
+    @staticmethod
+    def trim_video(input_file: str, start_sec: float, end_sec: float, output_file: str) -> bool:
+        """Trim a video segment cleanly to MP4 using local FFmpeg."""
+        if not os.path.exists(input_file):
+            raise FileNotFoundError("Input video file not found")
+
+        duration = max(0.5, end_sec - start_sec)
+        # Try fast stream copy first; re-encode cleanly if stream copy fails
+        fast_cmd = [
+            FFMPEG_PATH, "-y",
+            "-ss", str(start_sec),
+            "-i", input_file,
+            "-t", str(duration),
+            "-c", "copy",
+            "-movflags", "+faststart",
+            output_file
+        ]
+        res = run_silent_cmd(fast_cmd, capture_output=True, text=True)
+        if res.returncode == 0 and os.path.isfile(output_file) and os.path.getsize(output_file) > 1024:
+            return True
+
+        encode_cmd = [
+            FFMPEG_PATH, "-y",
+            "-ss", str(start_sec),
+            "-i", input_file,
+            "-t", str(duration),
+            "-c:v", "libx264", "-preset", "fast", "-crf", "22",
+            "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart",
+            output_file
+        ]
+        res2 = run_silent_cmd(encode_cmd, capture_output=True, text=True)
+        if res2.returncode != 0:
+            raise RuntimeError(f"Video trim error: {res2.stderr}")
+        return True
+
+    @staticmethod
+    def compress_video(input_file: str, output_file: str, max_height: int = 720) -> bool:
+        """Compress and resize a video to H.264/AAC MP4 (ideal for mobile & car headunits)."""
+        if not os.path.exists(input_file):
+            raise FileNotFoundError("Input video file not found")
+
+        scale_filter = f"scale=-2:'min({int(max_height)},ih)'"
+        cmd = [
+            FFMPEG_PATH, "-y",
+            "-i", input_file,
+            "-vf", scale_filter,
+            "-c:v", "libx264", "-preset", "fast", "-crf", "24",
+            "-c:a", "aac", "-b:a", "160k",
+            "-movflags", "+faststart",
+            output_file
+        ]
+        res = run_silent_cmd(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"Video compress error: {res.stderr}")
+        return True

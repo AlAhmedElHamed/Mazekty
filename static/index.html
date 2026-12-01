@@ -25,7 +25,7 @@
       <h1 class="splash-brand-name">Mazekty</h1>
       <div class="splash-badge-row">
         <span class="splash-pro-pill">PRO STUDIO</span>
-        <span class="splash-version-tag">v1.5.7 • Offline Engine</span>
+        <span class="splash-version-tag">v1.5.8 • Offline Engine</span>
       </div>
       <div class="splash-progress-track">
         <div class="splash-progress-fill" id="splashProgressFill"></div>
@@ -54,7 +54,7 @@
           <div class="brand-text">
             <span class="brand-name" id="appBrandName">Mazekty</span>
             <span class="pro-tag">PRO</span>
-            <span class="badge-index header-version-tag" id="headerVersionTag" style="font-size:0.65rem; margin-right:4px; margin-left:4px; background: rgba(0, 242, 254, 0.15); border: 1px solid rgba(0, 242, 254, 0.4); color: var(--accent-cyan); padding: 2px 6px; border-radius: 6px;">v1.5.7</span>
+            <span class="badge-index header-version-tag" id="headerVersionTag" style="font-size:0.65rem; margin-right:4px; margin-left:4px; background: rgba(0, 242, 254, 0.15); border: 1px solid rgba(0, 242, 254, 0.4); color: var(--accent-cyan); padding: 2px 6px; border-radius: 6px;">v1.5.8</span>
           </div>
         </div>
       </div>
@@ -73,6 +73,15 @@
         <button type="button" class="nav-item" data-view="library">
           <span class="nav-icon">📁</span>
           <span class="nav-label" data-i18n="nav_library">المكتبة الصوتية</span>
+        </button>
+        <button type="button" class="nav-item" data-view="videos">
+          <span class="nav-icon">🎬</span>
+          <span class="nav-label" data-i18n="nav_videos">مكتبة الفيديو</span>
+          <span class="badge-pro">HD/4K</span>
+        </button>
+        <button type="button" class="nav-item" data-view="playlists">
+          <span class="nav-icon">🎶</span>
+          <span class="nav-label" data-i18n="nav_playlists">قوائم التشغيل</span>
         </button>
         <button type="button" class="nav-item" data-view="studio">
           <span class="nav-icon">👑</span>
@@ -443,6 +452,152 @@
             <div id="libraryList" class="library-list">
               <div class="empty-state" id="emptyLibrary">
                 <p data-i18n="empty_library">جاري فحص المجلد...</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3B: VIDEO HUB (MP4 Library, Extract Audio, Trim & Compress) -->
+        <section class="view-panel" id="view-videos">
+          <div class="card glass-card">
+            <div class="card-header">
+              <div class="title-with-badge">
+                <h3 class="card-title">
+                  <span class="animated-icon">🎬</span>
+                  <span data-i18n="videos_title">مكتبة الفيديو والاستوديو المرئي</span>
+                </h3>
+                <span class="glowing-badge" id="videosCountBadge">0</span>
+              </div>
+              <div class="library-tools">
+                <button type="button" class="tool-btn highlight hover-glow" id="btnVideosSyncUsb">
+                  <span>🚗</span>
+                  <span data-i18n="btn_sync_car_usb">نقل لفلاشة السيارة</span>
+                </button>
+                <button type="button" class="tool-btn hover-glow" id="btnRefreshVideos" data-i18n="btn_refresh">🔄 تحديث</button>
+                <button type="button" class="tool-btn highlight hover-lift" id="btnOpenVideosFolder" data-i18n="btn_open_finder">📂 فتح المجلد</button>
+              </div>
+            </div>
+
+            <div class="library-filter-row">
+              <input type="text" id="videoFilterInput" class="filter-control flex-1" placeholder="ابحث في الفيديوهات المحملة..." data-i18n-placeholder="videos_filter_placeholder" dir="auto" />
+              <select id="videoSortSelect" class="select-control auto-width">
+                <option value="date_desc" selected data-i18n="sort_date_desc">📅 الأحدث إضافة</option>
+                <option value="date_asc" data-i18n="sort_date_asc">📅 الأقدم</option>
+                <option value="name_asc" data-i18n="sort_name_asc">🔤 أبجدياً (أ-ي)</option>
+                <option value="size_desc" data-i18n="sort_size_desc">💾 الأكبر حجماً</option>
+              </select>
+            </div>
+
+            <!-- Quick Video Tools Bar -->
+            <div class="video-tools-panel">
+              <div class="video-tool-row">
+                <select id="videoToolFileSelect" class="select-control flex-1"></select>
+                <select id="videoExtractFormatSelect" class="select-control auto-width">
+                  <option value="mp3">🎵 MP3 (320k)</option>
+                  <option value="m4a">🍎 M4A (AAC)</option>
+                  <option value="flac">💎 FLAC</option>
+                  <option value="wav">🎙️ WAV</option>
+                </select>
+                <button type="button" class="tool-btn highlight hover-lift" id="btnVideoExtractAudio">
+                  <span>🎵</span>
+                  <span data-i18n="btn_video_extract_audio">استخراج الصوت</span>
+                </button>
+                <button type="button" class="tool-btn hover-lift" id="btnVideoCompress720">
+                  <span>📦</span>
+                  <span data-i18n="btn_video_compress">ضغط 720p للسيارة/الموبايل</span>
+                </button>
+              </div>
+              <div class="video-tool-row mt-2">
+                <span class="form-label" data-i18n="video_trim_label">قص فيديو (ثواني):</span>
+                <input type="number" id="videoTrimStart" class="text-control mini-input" value="0" min="0" step="1" />
+                <span data-i18n="range_to">إلى</span>
+                <input type="number" id="videoTrimEnd" class="text-control mini-input" value="30" min="1" step="1" />
+                <button type="button" class="tool-btn highlight hover-lift" id="btnVideoTrimNow">
+                  <span>✂️</span>
+                  <span data-i18n="btn_video_trim">قص وحفظ MP4</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="videosGrid" class="videos-grid">
+              <div class="empty-state" id="emptyVideos">
+                <div class="empty-icon">🎬</div>
+                <p data-i18n="empty_videos">لا توجد فيديوهات MP4 محملة حالياً.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3C: PLAYLISTS MANAGER -->
+        <section class="view-panel" id="view-playlists">
+          <div class="playlists-layout-grid">
+            <!-- Left: Playlists List -->
+            <div class="card glass-card playlists-sidebar-card">
+              <div class="card-header">
+                <h3 class="card-title">
+                  <span>🎶</span>
+                  <span data-i18n="playlists_list_title">قوائم التشغيل</span>
+                </h3>
+              </div>
+              <div class="playlist-create-row">
+                <input type="text" id="newPlaylistNameInput" class="text-control flex-1" placeholder="اسم القائمة (مثلاً: السيارة، الجيم)..." data-i18n-placeholder="playlist_create_placeholder" dir="auto" />
+                <button type="button" class="btn-action btn-download hover-lift" id="btnCreatePlaylist" style="flex:0 0 auto; padding: 8px 14px;">
+                  <span>➕</span>
+                  <span data-i18n="btn_create_playlist">إنشاء</span>
+                </button>
+              </div>
+              <div id="playlistsList" class="playlists-list mt-3">
+                <div class="empty-state">
+                  <p data-i18n="empty_playlists">أنشئ أول قائمة تشغيل لإدارتها وتشغيلها أو نقلها لفلاشة السيارة.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Selected Playlist Details -->
+            <div class="card glass-card playlists-detail-card">
+              <div class="card-header">
+                <div class="title-with-badge">
+                  <h3 class="card-title" id="activePlaylistTitle" data-i18n="select_playlist_prompt">اختر قائمة تشغيل</h3>
+                  <span class="glowing-badge" id="activePlaylistCount">0</span>
+                </div>
+                <div class="library-tools" id="playlistActionBtns">
+                  <button type="button" class="tool-btn highlight hover-glow" id="btnPlayPlaylistAll">
+                    <span>▶️</span>
+                    <span data-i18n="btn_play_all">تشغيل الكل</span>
+                  </button>
+                  <button type="button" class="tool-btn hover-glow" id="btnShufflePlaylist" title="عشوائي">
+                    <span>🔀</span>
+                    <span data-i18n="btn_shuffle">عشوائي</span>
+                  </button>
+                  <button type="button" class="tool-btn hover-glow" id="btnExportPlaylistM3U">
+                    <span>📜</span>
+                    <span>M3U</span>
+                  </button>
+                  <button type="button" class="tool-btn hover-glow" id="btnDownloadPlaylistZip">
+                    <span>📦</span>
+                    <span>ZIP</span>
+                  </button>
+                  <button type="button" class="tool-btn highlight hover-glow" id="btnSyncPlaylistCarUsb">
+                    <span>🚗</span>
+                    <span data-i18n="btn_sync_car_usb">فلاشة السيارة</span>
+                  </button>
+                  <button type="button" class="tool-btn danger hover-glow" id="btnDeletePlaylist" title="حذف القائمة">🗑️</button>
+                </div>
+              </div>
+
+              <!-- Add Track to Playlist Row -->
+              <div class="playlist-add-track-row">
+                <select id="playlistAddTrackSelect" class="select-control flex-1"></select>
+                <button type="button" class="tool-btn highlight hover-lift" id="btnAddTrackToPlaylist">
+                  <span>➕</span>
+                  <span data-i18n="btn_add_to_playlist">إضافة للقائمة</span>
+                </button>
+              </div>
+
+              <div id="playlistTracksList" class="library-list mt-3">
+                <div class="empty-state">
+                  <p data-i18n="empty_playlist_tracks">اختر قائمة تشغيل أو أضف مقاطع صوتية وفيديوهات إليها.</p>
+                </div>
               </div>
             </div>
           </div>
@@ -1075,6 +1230,74 @@
 
           </div>
 
+          <!-- CAR USB FLASH DRIVE SYNC CARD (AUDIO + VIDEO + M3U) -->
+          <div class="card glass-card mt-3" id="carUsbSyncCard">
+            <div class="card-header">
+              <div class="card-title-group">
+                <span class="card-title-icon">🚗</span>
+                <div>
+                  <h3 class="card-title" data-i18n="car_usb_title">مزامنة فلاشة السيارة وذاكرة USB (صوت + فيديو + M3U)</h3>
+                  <p class="card-subtitle" data-i18n="car_usb_subtitle">كشف تلقائي لفلاشات USB ونقل مكتبة الأغاني والفيديوهات أو قوائم التشغيل بصيغ متوافقة مع شاشات ومسجلات السيارات</p>
+                </div>
+              </div>
+              <div class="library-tools">
+                <button type="button" class="tool-btn hover-glow" id="btnRefreshUsbDrives">
+                  <span>🔄</span>
+                  <span data-i18n="btn_scan_usb">فحص الفلاشات</span>
+                </button>
+                <button type="button" class="tool-btn highlight hover-glow" id="btnBrowseUsbDrive">
+                  <span>📂</span>
+                  <span data-i18n="btn_browse_folder">اختيار مجلد</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="options-grid-enhanced">
+              <div class="option-item">
+                <label for="usbDriveSelect" class="option-label" data-i18n="car_usb_drive_label">فلاشة USB المكتشفة:</label>
+                <select id="usbDriveSelect" class="select-control"></select>
+              </div>
+              <div class="option-item">
+                <label for="usbPlaylistSelect" class="option-label" data-i18n="car_usb_source_label">المصدر المطلوب نقله:</label>
+                <select id="usbPlaylistSelect" class="select-control">
+                  <option value="__all__" data-i18n="car_usb_all_library">📚 كل المكتبة (أغاني + فيديوهات)</option>
+                </select>
+              </div>
+              <div class="option-item">
+                <label for="usbTargetFolderName" class="option-label" data-i18n="car_usb_folder_label">اسم المجلد على الفلاشة:</label>
+                <input type="text" id="usbTargetFolderName" class="text-control" value="Mazekty" dir="auto" />
+              </div>
+            </div>
+
+            <div class="checkbox-row-enhanced mt-3">
+              <label class="checkbox-label">
+                <input type="checkbox" id="usbIncludeAudio" checked />
+                <span data-i18n="car_usb_include_audio">🎵 تضمين ملفات الصوت</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="usbIncludeVideos" checked />
+                <span data-i18n="car_usb_include_videos">🎬 تضمين الفيديوهات (MP4)</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="usbCreateM3u" checked />
+                <span data-i18n="car_usb_create_m3u">📜 إنشاء ملف بلاي ليست (.m3u) للسيارة</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="usbPreserveOrder" checked />
+                <span data-i18n="car_usb_preserve_order">🔢 ترقيم الملفات للحفاظ على الترتيب (01 - ...)</span>
+              </label>
+            </div>
+
+            <div class="actions-row mt-3">
+              <button type="button" class="btn-action btn-download hover-lift" id="btnSyncToCarUsb">
+                <span>🚗</span>
+                <span data-i18n="btn_sync_to_usb_now">بدء النقل والمزامنة لفلاشة السيارة الآن</span>
+              </button>
+            </div>
+
+            <div id="usbSyncFeedback" class="sync-feedback-box hidden"></div>
+          </div>
+
         </section>
 
         <!-- VIEW 6: SETTINGS (Enhanced with Themes, Accent Colors, Platform badge) -->
@@ -1182,7 +1405,7 @@
                 </div>
                 <div class="setting-control-wrap" style="flex-direction:column; align-items:flex-end; gap:8px;">
                   <div style="display:flex; align-items:center; gap:8px;">
-                    <span class="badge-index" id="currentVersionBadge">v1.5.7</span>
+                    <span class="badge-index" id="currentVersionBadge">v1.5.8</span>
                     <button type="button" class="tool-btn hover-lift" id="btnCheckUpdateNow" style="padding:6px 12px; font-size:0.8rem;">
                       <span>🔄</span> <span data-i18n="btn_check_updates">التحقق الآن</span>
                     </button>

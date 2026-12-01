@@ -41,6 +41,12 @@ jobs:
       - name: Build Windows executable, portable ZIP, and installer
         run: python build/windows/build_windows.py
 
+      - name: Smoke test frozen Windows executable
+        shell: cmd
+        run: |
+          dist\Mazekty\Mazekty.exe --smoke-test
+          if errorlevel 1 exit /b 1
+
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:

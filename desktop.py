@@ -44,10 +44,46 @@ def find_free_port(default_port=8000):
         return s.getsockname()[1]
 
 def start_server(host, port):
+    try:
+        from server import app
+        uvicorn.run(app, host=host, port=port, log_level="warning")
+    except Exception as exc:
+        import traceback
+        try:
+            from platform_utils import get_user_data_dir
+            log_path = os.path.join(get_user_data_dir(), "startup_error.log")
+            with open(log_path, "w", encoding="utf-8") as f:
+                f.write(traceback.format_exc())
+        except Exception:
+            pass
+        raise
+
+def run_smoke_test():
+    """Headless self-check used by CI to verify frozen binary imports and FastAPI app."""
+    import certifi
+    assert os.path.isfile(certifi.where()), "certifi CA bundle missing"
     from server import app
-    uvicorn.run(app, host=host, port=port, log_level="warning")
+    from downloader import YouTubeDownloader
+    assert app is not None and YouTubeDownloader is not None
+    port = find_free_port(18000)
+    t = threading.Thread(target=start_server, args=("127.0.0.1", port), daemon=True)
+    t.start()
+    import urllib.request
+    for _ in range(100):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/queue/status", timeout=2) as resp:
+                if resp.status == 200:
+                    print("SMOKE_TEST_OK")
+                    sys.exit(0)
+        except Exception:
+            time.sleep(0.1)
+    sys.exit(1)
 
 def main():
+    if "--smoke-test" in sys.argv:
+        run_smoke_test()
+        return
+
     ensure_single_instance()
     server_host = "0.0.0.0"
     port = find_free_port(8000)

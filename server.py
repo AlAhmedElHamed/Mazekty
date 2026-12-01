@@ -1403,7 +1403,7 @@ async def delete_cookies_api():
 # AUTO-UPDATE ENGINE (GITHUB RELEASES)
 # ==========================================
 
-APP_VERSION = "1.5.6"
+APP_VERSION = "1.5.7"
 GITHUB_REPO = "AlAhmedElHamed/Mazekty"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 
@@ -1657,7 +1657,7 @@ timeout /t 2 /nobreak >nul 2>&1
 taskkill /F /IM Mazekty.exe >nul 2>&1
 timeout /t 1 /nobreak >nul 2>&1
 start /wait "" "{installer}" /SILENT /VERYSILENT /SP- /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS
-timeout /t 2 /nobreak >nul 2>&1
+timeout /t 4 /nobreak >nul 2>&1
 rmdir "{lock_dir}" 2>nul
 if exist "%ProgramFiles(x86)%\\Mazekty\\Mazekty.exe" (
     start "" "%ProgramFiles(x86)%\\Mazekty\\Mazekty.exe"

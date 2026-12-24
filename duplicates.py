@@ -16,11 +16,11 @@ from concurrent.futures import ThreadPoolExecutor
 from operator import mul
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from library_files import find_parents, track_info
+from library_files import MEDIA_EXTS, VIDEO_EXTS, find_parents, track_info
 from mood_sort import _songs
 from platform_utils import CURRENT_OS, find_ffmpeg
 from song_names import identity, same_song
-from usb_sync import MANIFEST_NAME, SyncCancelled, _fold, safe_name
+from usb_sync import MANIFEST_NAME, MTIME_TOLERANCE, SyncCancelled, _fold, safe_name
 
 RATE = 10                # loudness readings per second
 LISTEN_SECONDS = 150
@@ -144,14 +144,28 @@ def find(
     return [names for names in found.values() if len(names) > 1]
 
 
+def _same_middle(a: str, b: str, size: int) -> bool:
+    """Whether two files of one size hold the same sound. Their titles, at the start, may differ."""
+    parts = []
+    for path in (a, b):
+        try:
+            with open(path, "rb") as f:
+                f.seek(size // 2)
+                parts.append(f.read(65536))
+        except OSError:
+            return False
+    return len(parts[0]) == 65536 and parts[0] == parts[1]  # A few bytes prove nothing.
+
+
 def on_drive(drive: str, our_folder: Optional[str]) -> Callable[[str], Optional[str]]:
     """A function that finds a song of the library on the drive, leaving out our_folder if given.
 
     Goes by name and length only, so nothing has to be listened to: a song it misses is just copied.
     """
     ours = _fold(safe_name(our_folder, "Mazekty", 80)) if our_folder is not None else None
+    is_video = lambda name: name.lower().endswith(VIDEO_EXTS)
     songs = []
-    for rel, size, modified in _songs(drive, synced=our_folder is None):
+    for rel, size, modified in _songs(drive, our_folder is None, MEDIA_EXTS):
         top = rel.split(os.sep)[0]
         if _fold(top) == ours:
             continue
@@ -160,7 +174,7 @@ def on_drive(drive: str, our_folder: Optional[str]) -> Callable[[str], Optional[
         name = os.path.basename(rel)
         if os.path.isfile(os.path.join(drive, top, MANIFEST_NAME)):
             name = re.sub(r"^\d{2,} - ", "", name)  # Synced playlists number their songs.
-        songs.append((path, _fold(name), size, info["duration"], identity(os.path.splitext(name)[0], info["artist"])))
+        songs.append((path, _fold(name), size, modified, info["duration"], identity(os.path.splitext(name)[0], info["artist"]), is_video(name)))
 
     def find_song(src: str) -> Optional[str]:
         try:
@@ -170,9 +184,13 @@ def on_drive(drive: str, our_folder: Optional[str]) -> Callable[[str], Optional[
         name = os.path.basename(src)
         info = track_info(src, stat.st_size, stat.st_mtime)
         song = identity(os.path.splitext(name)[0], info["artist"])
-        for path, other, size, duration, their in songs:
-            if other == _fold(name) and size == stat.st_size:
-                return path
+        for path, other, size, modified, duration, their, video in songs:
+            if video != is_video(name):  # A song does not stand in for its video.
+                continue
+            if size == stat.st_size and (
+                other == _fold(name) or abs(modified - stat.st_mtime) <= MTIME_TOLERANCE and _same_middle(path, src, size)
+            ):
+                return path  # The second is a copy of which only one was renamed.
             if info["duration"] and duration and same_song(song, their, info["duration"], duration):
                 return path
         return None

@@ -109,6 +109,7 @@
             <select id="qualitySelect" class="select quiet" data-i18n-label="quality_label"></select>
             <button type="button" class="btn ghost small" id="btnOptions" aria-expanded="false" aria-controls="composerOptions"><svg class="icon"><use href="#i-studio"/></svg><span data-i18n="more_options"></span></button>
             <span class="spacer"></span>
+            <button type="button" class="btn ghost small" id="btnMic"><svg class="icon"><use href="#i-mic"/></svg><span data-i18n="btn_mic"></span></button>
             <button type="button" class="btn ghost small" id="btnPaste"><svg class="icon"><use href="#i-paste"/></svg><span data-i18n="btn_paste"></span></button>
             <button type="button" class="btn ghost small" id="btnClear" hidden><svg class="icon"><use href="#i-x"/></svg><span data-i18n="btn_clear"></span></button>
             <button type="submit" class="btn primary" id="btnGo"></button>
@@ -295,6 +296,7 @@
               <label class="switch" id="moodFoldersLine" hidden><input type="checkbox" id="moodFolders"><span id="moodFoldersText"></span></label>
               <div class="actions">
                 <button type="button" class="btn primary" id="btnSortMoods"><svg class="icon"><use href="#i-sparkle"/></svg><span data-i18n="btn_sort_moods"></span></button>
+                <button type="button" class="btn" id="btnDriveNames"><svg class="icon"><use href="#i-edit"/></svg><span data-i18n="btn_clean_names"></span></button>
                 <button type="button" class="btn" id="btnUndoMoods" hidden><svg class="icon"><use href="#i-back"/></svg><span data-i18n="btn_undo_moods"></span></button>
                 <button type="button" class="btn" id="btnCancelMoods" data-i18n="btn_cancel" hidden></button>
               </div>
@@ -405,7 +407,7 @@
         <h2 class="group-title" data-i18n="set_advanced"></h2>
         <div class="panel">
           <div class="setting">
-            <div><strong data-i18n="setting_updates_title"></strong><p><span id="versionLabel">v1.6.0</span> <span id="updateHint" role="status"></span></p></div>
+            <div><strong data-i18n="setting_updates_title"></strong><p><span id="versionLabel">v1.6.1</span> <span id="updateHint" role="status"></span></p></div>
             <button type="button" class="btn" id="btnCheckUpdate" data-i18n="btn_check_updates"></button>
             <button type="button" class="btn primary js-update" hidden></button>
           </div>
@@ -465,10 +467,12 @@
   <script src="/js/i18n.js"></script>
   <script src="/js/ui.js"></script>
   <script src="/js/download.js"></script>
+  <script src="/js/voice.js"></script>
   <script src="/js/library.js"></script>
   <script src="/js/player.js"></script>
   <script src="/js/studio.js"></script>
   <script src="/js/moods.js"></script>
+  <script src="/js/names.js"></script>
   <script src="/js/transfer.js"></script>
   <script src="/js/app.js"></script>
 </body>

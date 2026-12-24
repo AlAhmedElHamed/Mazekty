@@ -6,6 +6,8 @@ python-multipart>=0.0.9
 mutagen>=1.47.0
 certifi>=2024.0.0
 send2trash>=1.8.3
+SpeechRecognition>=3.14.0
+shazamio>=0.9.0
 
 # Optional: for icon generation (create_icon.py)
 # Pillow>=10.0.0

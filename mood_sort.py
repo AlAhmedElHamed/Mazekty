@@ -25,13 +25,14 @@ from concurrent.futures import ThreadPoolExecutor
 from operator import mul
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
-from library_files import AUDIO_EXTS, _artist_of, _open_tags, track_info
+from library_files import AUDIO_EXTS, VIDEO_EXTS, _artist_of, _open_tags, track_info
 from platform_utils import CURRENT_OS, find_ffmpeg
 from usb_sync import (
     MANIFEST_NAME, PART_SUFFIX, SyncCancelled, SyncError, _candidates, _copy_file, _fold, _is_plain_name, safe_name,
 )
 
 MOODS = ("party", "love", "sad", "calm", "workout", "faith", "mixed")
+VIDEOS = "videos"  # Not a mood: videos of the library go to one folder of their own.
 RECORD_NAME = ".mazekty-moods.json"
 LONG_MIX_SECONDS = 15 * 60
 _SKIP_FOLDERS = {"android", "system volume information", "$recycle.bin", "lost.dir", "found.000"}
@@ -268,7 +269,7 @@ def _save_record(root: str, record: Dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def _songs(root: str, synced: bool = False) -> Iterator[Tuple[str, int, float]]:
+def _songs(root: str, synced: bool = False, exts: Tuple[str, ...] = AUDIO_EXTS) -> Iterator[Tuple[str, int, float]]:
     """Every song outside system folders and, unless asked, the folders Mazekty syncs: (relative path, size, time)."""
     stack = [""]
     while stack:
@@ -288,7 +289,7 @@ def _songs(root: str, synced: bool = False) -> Iterator[Tuple[str, int, float]]:
                 if e.is_dir(follow_symlinks=False):
                     if e.name.casefold() not in _SKIP_FOLDERS:
                         stack.append(path)
-                elif e.is_file(follow_symlinks=False) and e.name.lower().endswith(AUDIO_EXTS):
+                elif e.is_file(follow_symlinks=False) and e.name.lower().endswith(exts):
                     stat = e.stat()
                     yield path, stat.st_size, stat.st_mtime
             except OSError:
@@ -316,7 +317,7 @@ def overview(root: str) -> Dict[str, Any]:
     return {
         "total": usage.total, "used": usage.used, "free": usage.free,
         "songs": count, "song_bytes": size, "loose": loose, "in_folders": in_folders,
-        "moods": moods, "can_undo": len(record["songs"]),
+        "videos": sum(1 for _ in _songs(root, exts=VIDEO_EXTS)), "moods": moods, "can_undo": len(record["songs"]),
     }
 
 
@@ -428,9 +429,9 @@ def _lost(root: str, e: OSError) -> None:
         raise SyncError("انقطع الاتصال بالفلاشة أثناء الترتيب. أعد توصيلها وجرّب مرة أخرى.") from e
 
 
-def _check_folders(moods: Dict[str, str], names: Dict[str, str]) -> Set[str]:
+def _check_folders(moods: Dict[str, str], names: Dict[str, str], known: Tuple[str, ...] = MOODS) -> Set[str]:
     """The moods in use, once each of them has a valid folder of its own."""
-    if any(m not in MOODS for m in moods.values()):
+    if any(m not in known for m in moods.values()):
         raise SyncError("مود غير معروف")
     needed = set(moods.values())
     if any(not _is_plain_name(names.get(m)) for m in needed) or len({_fold(names[m]) for m in needed}) < len(needed):
@@ -462,15 +463,16 @@ def copy_in(
     progress: Dict[str, Any],
     cancel: threading.Event,
 ) -> Dict[str, Any]:
-    """Copies songs of the library (file name -> mood) into the folders of their moods."""
+    """Copies songs of the library (file name -> mood) into the folders of their moods, and videos into theirs."""
     try:
         names = _present_folders(root, names, other_names)
-        needed = _check_folders(moods, names)
+        needed = _check_folders(moods, names, (*MOODS, VIDEOS))
         result: Dict[str, Any] = {"copied": 0, "copied_bytes": 0, "missing": 0, "failed": [], "cancelled": False}
         todo = []
         for name, mood in moods.items():
             src = os.path.join(library, name)
-            if os.path.basename(name) != name or not name.lower().endswith(AUDIO_EXTS) or not os.path.isfile(src):
+            exts = VIDEO_EXTS if mood == VIDEOS else AUDIO_EXTS
+            if os.path.basename(name) != name or not name.lower().endswith(exts) or not os.path.isfile(src):
                 result["missing"] += 1
             else:
                 todo.append((src, name, mood, os.path.getsize(src)))
@@ -482,6 +484,7 @@ def copy_in(
         for mood in {m for _, _, m, _ in todo}:
             os.makedirs(os.path.join(root, names[mood]), exist_ok=True)
         # Recorded first, so the folders are known as mood folders even if the drive is pulled out.
+        needed.discard(VIDEOS)
         record = _load_record(root)
         record["folders"].update({m: names[m] for m in needed})
         record["copied"] = sorted({*record["copied"], *needed})

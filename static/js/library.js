@@ -260,7 +260,7 @@ async function followLibraryJob() {
       if (job.state === 'running') {
         $('#libraryJobBar').value = job.total ? job.done / job.total : 0;
         $('#libraryJobText').textContent = job.total
-          ? t('mood_listening', { done: Math.min(job.done + 1, job.total), total: job.total, file: job.current }) : t('usb_checking');
+          ? t(job.kind === 'names' ? 'names_working' : 'mood_listening', { done: Math.min(job.done + 1, job.total), total: job.total, file: job.current }) : t('usb_checking');
         await new Promise(resolve => setTimeout(resolve, 400));
         continue;
       }
@@ -269,6 +269,7 @@ async function followLibraryJob() {
         await loadLibrary();
         notify(t('moods_found', { n: job.result.songs }), 'success');
       }
+      if (job.state === 'done' && job.kind === 'names') await libraryNamesChanged(job.result);
       if (job.state === 'done' && job.kind === 'duplicates') reviewDuplicates(job.result.groups);
       return;
     }
@@ -698,6 +699,7 @@ function initLibrary() {
   $('#btnLibraryMore').addEventListener('click', e => openMenu(e.currentTarget, [
     { icon: 'check', label: t('btn_select_songs'), run: () => setSelecting(true) },
     { icon: 'copy', label: t('btn_find_duplicates'), run: findDuplicates },
+    { icon: 'edit', label: t('btn_clean_names'), run: () => openNames() },
     { icon: 'sparkle', label: t('btn_find_moods'), run: findMoods },
     null,
     { icon: 'folder', label: t('btn_open_folder'), run: openFolder },

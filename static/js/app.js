@@ -278,6 +278,7 @@ async function start() {
   }));
   initSettings();
   initDownload();
+  initVoice();
   initLibrary();
   initPlayer();
   initTransfer();

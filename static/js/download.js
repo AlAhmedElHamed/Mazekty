@@ -45,6 +45,7 @@ function updateComposer() {
   setButton($('#btnGo'), link ? 'download' : 'search', t(link ? 'btn_download' : 'btn_search'));
   $('#btnClear').hidden = !text;
   $('#btnPaste').hidden = Boolean(text);
+  $('#btnMic').hidden = Boolean(text) && link;
   $('#linkActions').hidden = !text || !link;
   urlInput.style.height = 'auto';
   if (urlInput.scrollHeight) urlInput.style.height = `${urlInput.scrollHeight}px`; // 0 while the page is hidden.

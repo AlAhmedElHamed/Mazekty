@@ -51,6 +51,8 @@ cat << 'EOF' > "${APP_DIR}/Contents/Info.plist"
     <true/>
     <key>LSMinimumSystemVersion</key>
     <string>11.0</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Say a song's name, or let Mazekty hear a song, to search for it.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>
@@ -67,7 +69,7 @@ cp "AppIcon.icns" "${APP_DIR}/Contents/Resources/AppIcon.icns"
 
 # 4. Copy app payload
 echo "Copying application payload..."
-cp -R server.py downloader.py desktop.py platform_utils.py usb_sync.py mood_sort.py song_names.py duplicates.py android_sync.py library_files.py pro_license.py static requirements.txt "${APP_DIR}/Contents/Resources/app/"
+cp -R server.py downloader.py desktop.py platform_utils.py usb_sync.py mood_sort.py song_names.py duplicates.py android_sync.py clean_names.py listen.py library_files.py pro_license.py static requirements.txt "${APP_DIR}/Contents/Resources/app/"
 if [ -f "config.json" ]; then
     cp "config.json" "${APP_DIR}/Contents/Resources/app/"
 fi
@@ -76,6 +78,7 @@ mkdir -p "${APP_DIR}/Contents/Resources/app/downloads"
 # Copy virtual environment
 echo "Bundling Python runtime..."
 cp -R venv "${APP_DIR}/Contents/Resources/app/venv"
+rm -rf "${APP_DIR}"/Contents/Resources/app/venv/lib/python*/site-packages/speech_recognition/pocketsphinx-data
 
 # Optimize bundle size by removing cache and tests
 echo "Optimizing bundle size..."

@@ -297,8 +297,12 @@ def _plan_source(
         elif on_disk and not existing:
             item.action = "keep"  # same name and size, e.g. copied by an older Mazekty version
         else:
+            # Also under another name, when the song was renamed on this PC.
+            renamed = lambda e: not os.path.exists(os.path.join(os.path.dirname(src), e["src"]))
             movable = next(
                 (n for n, e in ours.items() if n not in claimed and _same_file(e, key, size, mtime)), None
+            ) or next(
+                (n for n, e in ours.items() if n not in claimed and on_pc and _same_file(e, e["src"], size, mtime) and renamed(e)), None
             )
             if movable and not on_disk:
                 item.action = "move"

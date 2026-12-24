@@ -15,6 +15,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import android_sync
 import library_files
+import clean_names
+import listen
 import mood_sort
 import platform_utils
 import pro_license
@@ -794,7 +796,7 @@ def test_missing_songs_are_copied_into_mood_folders(app, drive):
     drive.add("b.mp3")
     (drive.root / "Old").mkdir()
     (drive.root / "Old" / "b.mp3").write_bytes((app.songs / "b.mp3").read_bytes())
-    assert missing(drive) == {"count": 2, "bytes": sum((app.songs / n).stat().st_size for n in ("a.mp3", "c.mp3"))}
+    assert missing(drive) == {"count": 2, "videos": 1, "bytes": sum((app.songs / n).stat().st_size for n in ("a.mp3", "c.mp3", "clip.mp4"))}
 
     job = copy_moods(drive, {"a.mp3": "sad", "c.mp3": "party"}, changed=["a.mp3"])
     assert (job["result"]["copied"], job["result"]["failed"]) == (2, [])
@@ -864,3 +866,208 @@ def test_missing_songs_get_a_mood_first(app, drive):
     assert result["copy"] and [(s["name"], s["mood"], s["size"] > 0) for s in result["songs"]] == [("Habibi.mp3", "love", True)]
     assert drive.files() == []
     assert drive.pc.get("/api/downloads").json()["files"][0]["mood"] == "love"
+
+
+def test_missing_videos_go_to_their_own_folder(app, drive):
+    app.song("a.mp3", "a.mp4", "b.mp4")
+    drive.add("Videos/b.mp4")
+    (drive.root / "Videos" / "b.mp4").write_bytes((app.songs / "b.mp4").read_bytes())
+    (drive.root / "a.mp3").write_bytes((app.songs / "a.mp3").read_bytes())  # The song is there, its video is not
+    assert (missing(drive)["count"], missing(drive)["videos"]) == (0, 1)
+    drive.pc.post("/api/sync/moods/missing/scan", json={"drive_path": drive.path})
+    songs = wait_for(drive, "/api/sync/moods/status")["result"]["songs"]
+    assert [(s["name"], s["mood"]) for s in songs] == [("a.mp4", "videos")]
+    names = {"names": {"videos": "فيديوهات"}, "other_names": {"videos": ["Videos"]}}
+    assert copy_moods(drive, {"a.mp4": "videos"}, **names)["result"]["copied"] == 1
+    assert copy_moods(drive, {"a.mp3": "videos", "a.mp4": "sad"}, names={"videos": "Videos", "sad": "Sad"})["result"]["missing"] == 2
+    assert {"Videos/a.mp4", "Videos/b.mp4"} <= set(drive.files()) and missing(drive)["videos"] == 0
+    info = drive.pc.post("/api/sync/moods/overview", json={"drive_path": drive.path}).json()
+    assert info["videos"] == 2 and info["moods"] == {}
+
+
+def test_a_song_on_the_drive_does_not_hide_its_video(app, drive):
+    app.song("a.mp4")
+    drive.add("Old/a.mp3")
+    body = {"drive_path": drive.path, "playlist_ids": [], "include_library": True}
+    plan = drive.pc.post("/api/sync/usb-drive/plan", json=body).json()
+    assert plan["copy"] == 1, plan
+
+
+# --- Searching by voice ---
+
+@pytest.mark.parametrize("said, query", [
+    ("شغل لي أغنية أنغام سيدي وصالك", "أنغام سيدي وصالك"), ("هاتي لي حماقي ادرينالين", "حماقي ادرينالين"),
+    ("عايز اغنيه شيرين جرح تاني", "شيرين جرح تاني"), ("دور على كايروكي", "كايروكي"), ("شغللي تملي معاك", "تملي معاك"),
+    ("لو سمحت هات لي نانسي", "نانسي"), ("نانسي عجرم يا طبطب", "نانسي عجرم يا طبطب"), ("هات ايديك", "هات ايديك"),
+    ("عايز اعيش", "عايز اعيش"), ("على بالي", "على بالي"), ("شغل لي", "شغل لي"),
+    ("play me the song Hello", "Hello"), ("Play Hard", "Play Hard"), ("search for Adele", "Adele"),
+])
+def test_only_the_song_is_searched_for(said, query):
+    assert listen.wanted(said) == query
+
+
+@needs_ffmpeg
+def test_listening_picks_the_song_or_the_words(app, pro, tmp_path, monkeypatch):
+    def hear(seconds, words, song):
+        asked = []
+        def answer(name, result):
+            def run(sound, *rest):
+                asked.append(name)
+                assert abs(len(sound) / 2 / listen.RATE - seconds) < 0.2
+                if isinstance(result, Exception):
+                    raise result
+                return result
+            return run
+        monkeypatch.setattr(listen, "words", answer("words", words))
+        monkeypatch.setattr(listen, "song", answer("song", song))
+        tone(tmp_path / "r.mp3", (300, 0.5), seconds=seconds)
+        reply = pro.pc.post("/api/listen", files={"recording": ("r", (tmp_path / "r.mp3").read_bytes())}, data={"language": "ar"})
+        return reply.status_code, reply.json(), sorted(asked)
+
+    assert hear(2, "هات لي نانسي", None) == (200, {"kind": "words", "query": "نانسي", "heard": "هات لي نانسي"}, ["words"])
+    assert hear(6, "كلام", ("Sherine", "Katar")) == (200, {"kind": "song", "query": "Sherine Katar", "heard": "Sherine - Katar"}, ["song", "words"])
+    assert hear(6, "كلام", listen.Busy())[1]["query"] == "كلام"  # One service failing leaves the other
+    assert "دقيقة" in hear(9, "كلام", listen.Busy())[1]["detail"]  # but not for a whole song
+    assert hear(6, OSError("offline"), ("A", "B"))[1]["kind"] == "song"
+    assert hear(6, "", None)[1]["kind"] is None
+    assert "دقيقة" in hear(6, "", listen.Busy())[1]["detail"]
+    assert hear(2, OSError("offline"), None)[0] == 502
+
+
+@needs_ffmpeg
+def test_listening_refuses_what_is_not_a_recording(app, pro, monkeypatch):
+    monkeypatch.setattr(listen, "words", lambda *a: 1 / 0)
+    left = set(os.listdir(listen.tempfile.gettempdir()))
+    assert pro.pc.post("/api/listen", files={"recording": ("r", b"not sound")}).status_code == 502
+    assert pro.pc.post("/api/listen", files={"recording": ("r", b"0" * (server.MAX_RECORDING_BYTES + 1))}).status_code == 413
+    assert not [n for n in set(os.listdir(listen.tempfile.gettempdir())) - left if n.startswith("mazekty_listen_")]
+
+
+def test_listening_needs_pro(app):
+    assert app.pc.post("/api/listen", files={"recording": ("r", b"x")}).status_code == 402
+
+
+@needs_ffmpeg
+def test_both_services_can_read_the_sound(tmp_path):
+    from shazamio_core import Recognizer
+    tone(tmp_path / "r.webm", (300, 0.5), (900, 1.3), seconds=10, extra=("-c:a", "libopus"))
+    sound = listen._samples((tmp_path / "r.webm").read_bytes())
+
+    async def fingerprint():
+        return await Recognizer().recognize_bytes(listen._wav(sound))
+    assert asyncio.run(fingerprint())
+    assert listen._flac(sound)[:4] == b"fLaC"
+
+
+# --- Clean names for songs that are already here ---
+
+RAW = "Elissa - Bastanak ｜ Official Music Video ｜ اليسا - بستناك"
+
+
+def clean_library(app, style="latin", names=None):
+    found = app.pc.post("/api/library/names", json={"style": style}).json()
+    names = names or {s["path"]: s["new"] for s in found["songs"]}
+    assert app.pc.post("/api/library/names/apply", json={"names": names}).status_code == 200
+    return wait_for(app, "/api/library/job")["result"]
+
+
+def clean_drive(drive, action="apply", style="latin"):
+    body = {"drive_path": drive.path, "style": style}
+    found = drive.pc.post("/api/sync/names", json=body).json()
+    body["names"] = {s["path"]: s["new"] for s in found["songs"]}
+    assert drive.pc.post(f"/api/sync/names/{action}", json=body).status_code == 200
+    return wait_for(drive, "/api/sync/moods/status")["result"]
+
+
+@needs_ffmpeg
+def test_library_names_are_cleaned_and_put_back(app):
+    tone(app.songs / f"{RAW}.mp3", (300, 0.5), seconds=2, title=RAW, extra=("-metadata", "artist=Rotana"))
+    app.song(f"{RAW}_karaoke_inst.mp3", "Hakim - Haboso.mp3")
+    (app.songs / f"{RAW}.lrc").write_text("words", encoding="utf-8")
+    before = {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in app.songs.iterdir()}
+    pl = app.pc.post("/api/playlists", json={"name": "P"}).json()["playlist"]
+    app.pc.post(f"/api/playlists/{pl['id']}/tracks", json={"tracks": [f"{RAW}.mp3"]})
+    app.pc.post("/api/library/moods", json={"moods": {f"{RAW}.mp3": "sad"}})
+
+    result = clean_library(app)
+    assert not result["failed"]
+    assert {p.name for p in app.songs.iterdir()} == {
+        "Elissa - Bastanak.mp3", "Elissa - Bastanak_karaoke_inst.mp3", "Elissa - Bastanak.lrc", "Hakim - Haboso.mp3"}
+    song = next(f for f in app.pc.get("/api/downloads").json()["files"] if f["name"] == "Elissa - Bastanak.mp3")
+    assert (song["artist"], song["title"], song["mood"]) == ("Elissa", "Bastanak", "sad")
+    assert (app.songs / "Elissa - Bastanak.mp3").stat().st_mtime_ns == before[f"{RAW}.mp3"][1]
+    assert app.pc.get("/api/playlists").json()["playlists"][0]["tracks"] == ["Elissa - Bastanak.mp3"]
+    assert app.pc.post("/api/library/names", json={"style": "latin"}).json() == {"songs": [], "total": 2, "synced": 0, "can_undo": 1}
+
+    clean_library(app, "arabic")  # The other language comes from the name it had first.
+    assert (app.songs / "اليسا - بستناك.mp3").is_file()
+    app.pc.post("/api/library/names/undo")
+    assert not wait_for(app, "/api/library/job")["result"]["failed"]
+    assert {p.name for p in app.songs.iterdir()} == set(before)
+    audio = clean_names._inside(str(app.songs / f"{RAW}.mp3"))
+    assert audio == (RAW, "Rotana")
+    assert app.pc.get("/api/playlists").json()["playlists"][0]["tracks"] == [f"{RAW}.mp3"]
+
+
+def test_cleaned_names_never_overwrite_a_song(app):
+    app.song("Hakim - Efred ｜ Official Video.mp3", "Hakim - Efred (Official Audio).mp3", "Hakim - Efred.mp3")
+    contents = sorted(p.read_bytes() for p in app.songs.iterdir())
+    clean_library(app)
+    assert sorted(p.name for p in app.songs.iterdir()) == ["Hakim - Efred (2).mp3", "Hakim - Efred (3).mp3", "Hakim - Efred.mp3"]
+    assert sorted(p.read_bytes() for p in app.songs.iterdir()) == contents
+    result = clean_library(app, names={"Hakim - Efred.mp3": "../../up: a/b?", "../x.mp3": "y", "Hakim - Efred (2).mp3": "  "})
+    assert list(result["renamed"]) == ["Hakim - Efred.mp3"]
+    assert len(list(app.songs.iterdir())) == 3
+
+
+def test_drive_names_are_cleaned_where_they_are(app, drive):
+    drive.add(f"{RAW}.mp3", "Album/01 - Hakim - Efred ｜ Official Video.mp3", f"Album/{RAW}.mp4", f"Synced/{RAW}.mp3")
+    (drive.root / "Synced" / ".mazekty-sync.json").write_text("{}")
+    apply_moods(drive, {f"{RAW}.mp3": "love"})
+    (drive.root / "all.m3u").write_text(f"#EXTM3U\nLove/{RAW}.mp3\nother.mp3\n", encoding="utf-8")
+    before = drive.files()
+    preview = drive.pc.post("/api/sync/names", json={"drive_path": drive.path}).json()
+    assert (preview["total"], preview["synced"], drive.files()) == (3, 1, before)
+
+    assert len(clean_drive(drive)["renamed"]) == 3
+    assert {"Love/Elissa - Bastanak.mp3", "Album/01 - Hakim - Efred.mp3", "Album/Elissa - Bastanak.mp4", f"Synced/{RAW}.mp3"} <= set(drive.files())
+    assert (drive.root / "all.m3u").read_text(encoding="utf-8") == "#EXTM3U\nLove/Elissa - Bastanak.mp3\nother.mp3\n"
+    # The two undos do not get in each other's way.
+    assert drive.pc.post("/api/sync/moods/undo", json={"drive_path": drive.path}).json()["moved"] == 1
+    assert "Elissa - Bastanak.mp3" in drive.files()
+    assert not clean_drive(drive, "undo")["failed"]
+    assert drive.files() == sorted([f"{RAW}.mp3", "Album/01 - Hakim - Efred ｜ Official Video.mp3", f"Album/{RAW}.mp4",
+                                    f"Synced/{RAW}.mp3", "Synced/.mazekty-sync.json", "all.m3u"])
+
+
+def test_a_bad_names_record_on_a_drive_is_ignored(app, drive):
+    drive.add("a.mp3")
+    record = drive.root / ".mazekty-names.json"
+    entry = {"new": "a.mp3", "old": "../../up.mp3", "title": "", "artist": ""}
+    for text in ("[]", "nope", json.dumps({"songs": [entry, 5, {"new": 1}]}), json.dumps({"songs": [{**entry, "old": "x.exe"}]})):
+        record.write_text(text)
+        assert clean_drive(drive, "undo")["renamed"] == {}
+        assert "a.mp3" in drive.files()
+
+
+def test_a_song_renamed_here_is_renamed_on_the_drive_not_copied_again(app, drive):
+    app.song(f"{RAW}.mp3")
+    pl = drive.pc.post("/api/playlists", json={"name": "P"}).json()["playlist"]
+    drive.pc.post(f"/api/playlists/{pl['id']}/tracks", json={"tracks": [f"{RAW}.mp3"]})
+    request = {"drive_path": drive.path, "playlist_ids": [pl["id"]]}
+    drive.pc.post("/api/sync/usb-drive", json=request)
+    assert wait_for(drive, "/api/sync/usb-drive/status")["result"]["copied"] == 1
+    clean_library(app)
+    drive.pc.post("/api/sync/usb-drive", json=request)
+    result = wait_for(drive, "/api/sync/usb-drive/status")["result"]
+    assert (result["copied"], result["moved"], result["deleted"]) == (0, 1, 0)
+    assert any(f.endswith("Elissa - Bastanak.mp3") for f in drive.files())
+
+
+def test_a_copy_is_recognised_after_only_one_was_renamed(app, drive):
+    (app.songs / "New.mp3").write_bytes(os.urandom(200_000))
+    shutil.copy2(app.songs / "New.mp3", drive.root / "Something else.mp3")
+    assert missing(drive)["count"] == 0
+    (drive.root / "Something else.mp3").write_bytes(os.urandom(200_000))
+    shutil.copystat(app.songs / "New.mp3", drive.root / "Something else.mp3")
+    assert missing(drive)["count"] == 1  # The same size and time are not enough

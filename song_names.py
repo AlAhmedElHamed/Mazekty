@@ -142,12 +142,13 @@ def clean_name(raw: str, style: str = "latin", artist: str = "", track: str = ""
                 return SongName(name.title, name.artist)
         return name
     # "Song | Artist": two short parts in one language.
-    same = [p for p in parts if _script(p) == _script(parts[0])]
-    if len(same) > 1 and all(len(p.split()) <= 4 for p in same[:2]):
-        first, second = same[:2]
-        if any(known and _same_words(second, known) for known in (artist, uploader)):
-            first, second = second, first
-        return SongName(first, second)
+    for script in dict.fromkeys((style, _script(parts[0]))):
+        same = [p for p in parts if _script(p) == script]
+        if len(same) > 1 and all(len(p.split()) <= 4 for p in same[:2]):
+            first, second = same[:2]
+            if any(known and _same_words(second, known) for known in (artist, uploader)):
+                first, second = second, first
+            return SongName(first, second)
     wanted = [p for p in parts if _script(p) == style]
     title = (wanted or parts)[0]
     return SongName(artist if artist and skeleton(artist) not in skeleton(title) else "", title)

@@ -76,6 +76,7 @@ def run_smoke_test():
         assert os.path.isfile(ca_path), f"certifi CA bundle missing: {ca_path}"
         from server import app
         from downloader import YouTubeDownloader
+        import shazamio, speech_recognition  # Only loaded when the microphone is used.
         assert app is not None and YouTubeDownloader is not None
         port = find_free_port(18000)
         t = threading.Thread(target=start_server, args=("127.0.0.1", port), daemon=True)
@@ -101,6 +102,25 @@ def run_smoke_test():
         except Exception:
             pass
         os._exit(1)
+
+def allow_microphone(window, url):
+    """Lets the app's own page use the microphone, instead of Windows asking in English on every run."""
+    if sys.platform != "win32":
+        return
+    try:
+        from Microsoft.Web.WebView2.Core import CoreWebView2PermissionKind, CoreWebView2PermissionState
+        from System import Action
+
+        def asked(sender, args):
+            if args.PermissionKind == CoreWebView2PermissionKind.Microphone and str(args.Uri).startswith(url + "/"):
+                args.State = CoreWebView2PermissionState.Allow
+
+        def attach():
+            window.native.browser.webview.CoreWebView2.PermissionRequested += asked
+
+        window.native.Invoke(Action(attach))
+    except Exception as e:  # The window's own question still appears.
+        print(f"Microphone permission: {e}")
 
 def main():
     if "--smoke-test" in sys.argv:
@@ -137,6 +157,14 @@ def main():
                 text_select=True,
                 confirm_close=False
             )
+            allowed = []
+
+            def on_loaded():
+                if not allowed:
+                    allowed.append(True)
+                    allow_microphone(window, url)
+
+            window.events.loaded += on_loaded
             webview.start(debug=False)
             sys.exit(0)
         except Exception as e:

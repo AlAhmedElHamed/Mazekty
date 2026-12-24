@@ -6,7 +6,8 @@ const MOOD_TEXTS = {
   workout: 'mood_workout', faith: 'mood_faith', mixed: 'mood_mixed'
 };
 const MOODS = Object.keys(MOOD_TEXTS);
-const moodName = (mood, lang = state.lang) => (I18N[lang] || I18N.en)[MOOD_TEXTS[mood]];
+const VIDEOS = 'videos';  // the folder of the library's videos, which have no mood
+const moodName = (mood, lang = state.lang) => (I18N[lang] || I18N.en)[MOOD_TEXTS[mood] || 'folder_videos'];
 const gb = bytes => (bytes / 1073741824).toFixed(1);
 
 let moodSongs = [];   // { path, name, mood, sure, placed, changed }, and when copying { size, off }
@@ -55,11 +56,12 @@ async function loadMissing(drive) {
     $('#btnSortMoods').classList.toggle('primary', !count);
     box.hidden = !text;
   };
-  if (!state.library.some(f => !f.is_video)) return show('');
+  if (!state.library.length) return show('');
   show(t('missing_checking'));
   try {
-    const { count, bytes } = await post('/api/sync/moods/missing', { drive_path: drive });
-    if (check === missingCheck) show(count ? t('missing_n', { n: count, size: sizeText(bytes) }) : t('missing_none'), count);
+    const { count, videos, bytes } = await post('/api/sync/moods/missing', { drive_path: drive });
+    const key = !videos ? 'missing_n' : count ? 'missing_both' : 'missing_videos';
+    if (check === missingCheck) show(count + videos ? t(key, { n: count, videos, size: sizeText(bytes) }) : t('missing_none'), count + videos);
   } catch {
     if (check === missingCheck) show('');
   }
@@ -76,10 +78,12 @@ function renderDriveSpace(info) {
 
   $('#driveSongs').textContent = info.songs ? t('usb_on_drive', { n: info.songs }) : t('usb_no_songs');
   $('#driveMoods').replaceChildren(...MOODS.filter(m => info.moods[m]).map(m => el('span.chip', {}, `${moodName(m)} ${info.moods[m]}`)));
+  if (info.videos) $('#driveMoods').append(el('span.chip', {}, `${moodName(VIDEOS)} ${info.videos}`));
   $('#moodFoldersLine').hidden = !info.in_folders;
   $('#moodFoldersText').textContent = t('mood_include', { n: info.in_folders });
   if (!info.in_folders) $('#moodFolders').checked = false;
   $('#btnSortMoods').disabled = !info.songs;
+  $('#btnDriveNames').disabled = !info.songs && !info.videos;
   $('#btnUndoMoods').hidden = !info.can_undo;
   $('#btnUndoMoods').dataset.count = info.can_undo;
   $('#driveSpace').hidden = false;
@@ -91,7 +95,7 @@ function moodsBusy(busy) {
   $('#moodProgress').hidden = !busy;
   $('#btnCancelMoods').hidden = !busy;
   $('#btnCancelMoods').disabled = false;
-  for (const id of ['#btnSortMoods', '#btnUndoMoods', '#btnUsbSync', '#btnCopyMissing', '#usbDriveSelect']) $(id).disabled = busy;
+  for (const id of ['#btnSortMoods', '#btnDriveNames', '#btnUndoMoods', '#btnUsbSync', '#btnCopyMissing', '#usbDriveSelect']) $(id).disabled = busy;
 }
 
 async function followMoodScan() {
@@ -107,12 +111,13 @@ async function followMoodScan() {
         $('#moodProgressBar').value = copying ? job.done_bytes / (job.total_bytes || 1) || 0 : job.total ? job.done / job.total : 0;
         $('#moodProgressText').textContent = !job.total ? t('usb_checking')
           : copying ? t('usb_copying', { done, total: job.total, mb: mb(job.done_bytes), total_mb: mb(job.total_bytes), file: job.current })
-            : t('mood_listening', { done, total: job.total, file: job.current });
+            : t(job.kind === 'names' ? 'names_working' : 'mood_listening', { done, total: job.total, file: job.current });
         await new Promise(resolve => setTimeout(resolve, 400));
         continue;
       }
       if (job.state === 'error') throw new Error(job.message);
       if (job.state === 'cancelled') return moodNote(t('mood_stopped'));
+      if (job.state === 'done' && job.kind === 'names') return driveNamesChanged(job.result);
       if (job.state === 'done') job.kind === 'copy' ? reportCopied(job.result) : openMoodReview(job.result);
       return;
     }
@@ -211,12 +216,12 @@ function toggleShownSongs() {
 }
 
 function renderMoodFilters() {
-  const count = Object.fromEntries(MOODS.map(m => [m, moodSongs.filter(s => s.mood === m).length]));
+  const count = Object.fromEntries([...MOODS, VIDEOS].map(m => [m, moodSongs.filter(s => s.mood === m).length]));
   const unsure = moodSongs.filter(s => !s.sure).length;
   const options = [
     (unsure || moodFilter === 'unsure') && ['unsure', t('mood_unsure', { n: unsure })],
     ['', t('mood_all', { n: moodSongs.length })],
-    ...MOODS.filter(m => count[m] || moodFilter === m).map(m => [m, `${moodName(m)} (${count[m]})`])
+    ...[...MOODS, VIDEOS].filter(m => count[m] || moodFilter === m).map(m => [m, `${moodName(m)} (${count[m]})`])
   ].filter(Boolean);
   $('#moodFilters').replaceChildren(...options.map(([value, label]) => el('button.chip', {
     type: 'button', 'aria-pressed': String(value === moodFilter),
@@ -229,14 +234,15 @@ function renderMoodFilters() {
 function renderMoodRows() {
   const rows = moodSongs.filter(inMoodFilter).map(song => {
     const { title } = songInfo(song);
-    const select = el('select.select', {
+    const isVideo = song.mood === VIDEOS;
+    const select = isVideo ? el('span.chip', {}, moodName(VIDEOS)) : el('select.select', {
       'aria-label': t('mood_of', { name: title }),
       onchange: e => {
         Object.assign(song, { mood: e.target.value, sure: true, changed: true });
         renderMoodFilters();
       }
     });
-    fillSelect(select, MOODS.map(m => [m, moodName(m)]), song.mood);
+    if (!isVideo) fillSelect(select, MOODS.map(m => [m, moodName(m)]), song.mood);
     const file = moodCopy && findFile(song.name);
     const row = el('div.row.mood-row', {}, coverImg(file || { name: song.name, has_cover: false }), songText(file || song), select);
     if (moodCopy) {
@@ -255,11 +261,12 @@ function renderMoodRows() {
 async function applyMoods() {
   const songs = pickedSongs();
   const english = $('#moodEnglish').checked;
-  const names = Object.fromEntries(MOODS.map(m => [m, moodName(m, english ? 'en' : state.lang)]));
-  const counts = MOODS.map(m => [m, songs.filter(s => s.mood === m).length]).filter(([, n]) => n);
+  const folders = [...MOODS, VIDEOS];
+  const names = Object.fromEntries(folders.map(m => [m, moodName(m, english ? 'en' : state.lang)]));
+  const counts = folders.map(m => [m, songs.filter(s => s.mood === m).length]).filter(([, n]) => n);
   const yes = await askConfirm({
     title: t(moodCopy ? 'copy_confirm_title' : 'mood_confirm_title'),
-    text: [...counts.map(([m, n]) => `• ${names[m]}: ${t('count_songs', { n })}`), '', t(moodCopy ? 'copy_confirm_text' : 'mood_confirm_text')].join('\n'),
+    text: [...counts.map(([m, n]) => `• ${names[m]}: ${m === VIDEOS ? n : t('count_songs', { n })}`), '', t(moodCopy ? 'copy_confirm_text' : 'mood_confirm_text')].join('\n'),
     okLabel: t('btn_continue'), danger: false
   });
   if (!yes) return;
@@ -283,7 +290,7 @@ async function applyMoods() {
 
 // A mood keeps the folder it already has on the drive, in whatever language it was made.
 async function copySorted(request) {
-  const other_names = Object.fromEntries(MOODS.map(m => [m, Object.keys(I18N).map(l => moodName(m, l))]));
+  const other_names = Object.fromEntries([...MOODS, VIDEOS].map(m => [m, Object.keys(I18N).map(l => moodName(m, l))]));
   try {
     await post('/api/sync/moods/copy', { ...request, other_names });
     showMoodReview(false);
@@ -314,6 +321,7 @@ function initMoods() {
   $('#usbDriveSelect').addEventListener('change', () => { moodNote(''); loadDriveSpace(); });
   $('#btnSortMoods').addEventListener('click', sortByMood);
   $('#btnUndoMoods').addEventListener('click', undoMoods);
+  $('#btnDriveNames').addEventListener('click', e => withBusy(e.currentTarget, () => openNames(pickedDrive())));
   $('#btnCopyMissing').addEventListener('click', copyMissing);
   $('#btnMoodAll').addEventListener('click', toggleShownSongs);
   $('#btnCancelMoods').addEventListener('click', e => { e.currentTarget.disabled = true; post('/api/sync/moods/cancel').catch(fail); });

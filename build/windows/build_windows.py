@@ -83,6 +83,9 @@ def main():
         "--collect-all=send2trash",
         "--collect-all=requests",
         "--collect-all=urllib3",
+        "--collect-all=shazamio",
+        "--collect-all=shazamio_core",
+        "--hidden-import=speech_recognition",
         "--hidden-import=certifi",
         "--hidden-import=certifi.core",
         f"--distpath={DIST_DIR}",
@@ -93,6 +96,15 @@ def main():
 
     PyInstaller.__main__.run(pyinstaller_args)
     print("[OK] PyInstaller compilation completed!")
+
+    # The speech library carries 43 MB for offline use that the app never touches.
+    speech_dir = os.path.join(APP_DIST_DIR, "_internal", "speech_recognition")
+    for item in os.listdir(speech_dir) if os.path.isdir(speech_dir) else ():
+        path = os.path.join(speech_dir, item)
+        if item == "pocketsphinx-data":
+            shutil.rmtree(path)
+        elif item.startswith("flac-"):
+            os.remove(path)
 
     # 3. Copy FFmpeg & FFprobe into dist/Mazekty/bin/
     dist_bin = os.path.join(APP_DIST_DIR, "bin")

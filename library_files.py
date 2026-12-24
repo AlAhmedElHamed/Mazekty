@@ -13,7 +13,8 @@ except ImportError:
     mutagen = None
 
 AUDIO_EXTS = (".mp3", ".m4a", ".flac", ".wav", ".m4r", ".aac")
-MEDIA_EXTS = AUDIO_EXTS + (".mp4",)
+VIDEO_EXTS = (".mp4",)
+MEDIA_EXTS = AUDIO_EXTS + VIDEO_EXTS
 
 # The endings the studio and video tools add to the name of the file they edit.
 _VERSION_SUFFIX = re.compile(
@@ -157,6 +158,12 @@ def rename_media(folder: str, name: str, new_title: str) -> Dict[str, str]:
         raise LibraryError('الاسم فاضي أو طويل أو فيه رمز ممنوع مثل / \\ : * ? "')
     if re.fullmatch(r"(?i)con|prn|aux|nul|com\d|lpt\d", title.split(".")[0]):
         raise LibraryError("الاسم ده محجوز في ويندوز، اختار اسم تاني")
+    return rename_to(folder, name, title)
+
+
+def rename_to(folder: str, name: str, title: str) -> Dict[str, str]:
+    """rename_media for a title that is known to be a good file name."""
+    stem = os.path.splitext(name)[0]
     if title == stem:
         return {}
 

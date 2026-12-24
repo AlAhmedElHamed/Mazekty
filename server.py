@@ -27,7 +27,9 @@ from starlette.requests import HTTPConnection
 from mutagen import File as MediaFile
 
 import android_sync
+import clean_names
 import duplicates
+import listen
 from downloader import AlreadyHave, DownloadCancelled, YouTubeDownloader
 from library_files import MEDIA_EXTS, LibraryError, list_media, read_cover, rename_media, trash_media
 from pro_license import check_serial
@@ -76,7 +78,7 @@ PHONE_COOKIE = "mazekty_phone"
 
 # Features that need a serial. The interface marks the same ones as PRO.
 PRO_PATHS = (
-    "/api/search", "/api/schedule-download", "/api/studio/", "/api/vocal-remove", "/api/pitch-speed",
+    "/api/search", "/api/listen", "/api/schedule-download", "/api/studio/", "/api/vocal-remove", "/api/pitch-speed",
     "/api/spatial-8d", "/api/equalizer", "/api/remove-silence", "/api/batch-convert", "/api/replace-artwork",
     "/api/trim", "/api/enhance", "/api/sync", "/api/mobile/", "/mobile",
 )
@@ -997,17 +999,60 @@ async def rename_library_file(req: LibraryRenameRequest):
         renames = await asyncio.to_thread(rename_media, target_dir, req.filename, req.new_name)
     except LibraryError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    if renames:
+    _songs_renamed(renames)
+    return {"status": "success", "filename": renames.get(req.filename, req.filename), "renamed": renames}
+
+def _songs_renamed(renames: Dict[str, str], in_library: bool = True) -> None:
+    """Keeps the moods, and for the library the playlists, of songs that got another name."""
+    if not renames:
+        return
+    if in_library:
         playlists = load_playlists()
         for pl in playlists:
             pl["tracks"] = [renames.get(t, t) for t in pl.get("tracks", [])]
             if pl.get("order"):
                 pl["order"] = {renames.get(t, t): n for t, n in pl["order"].items()}
         save_playlists(playlists)
-        choices = _load_mood_choices()
-        _save_mood_choices({mood_sort.choice_key(new): choices[mood_sort.choice_key(old)]
-                            for old, new in renames.items() if mood_sort.choice_key(old) in choices})
-    return {"status": "success", "filename": renames.get(req.filename, req.filename), "renamed": renames}
+    keys = [(mood_sort.choice_key(os.path.basename(old)), mood_sort.choice_key(os.path.basename(new))) for old, new in renames.items()]
+    choices, heard = _load_mood_choices(), _load_library_moods()
+    _save_mood_choices({new: choices[old] for old, new in keys if old in choices})
+    if any(old in heard for old, _ in keys):
+        _write_json(_library_moods_file(), {**heard, **{new: heard[old] for old, new in keys if old in heard}})
+
+class NamesRequest(BaseModel):
+    style: str = "latin"
+    drive_path: str = ""  # only for the names on a drive
+    names: Dict[str, str] = {}  # song -> the name to give it, without its ending
+
+def _style(req: NamesRequest) -> str:
+    return "arabic" if req.style == "arabic" else "latin"
+
+def _library_names_file() -> str:
+    return os.path.join(os.path.dirname(CONFIG_FILE), "library_names.json")
+
+@app.post("/api/library/names")
+async def preview_library_names(req: NamesRequest):
+    """The clean names the songs of the library could have. Changes nothing."""
+    return await asyncio.to_thread(clean_names.preview, _resolve_target_folder(None), _library_names_file(), _style(req), False)
+
+def _change_library_names(change, *args) -> Dict[str, str]:
+    _refuse_while_drive_is_busy()  # It may be copying these files.
+    folder = _resolve_target_folder(None)
+
+    def work():
+        result = change(folder, _library_names_file(), *args, False, library_job, library_cancel)
+        _songs_renamed(result["renamed"])
+        return result
+    return _start_library_job("names", work)
+
+@app.post("/api/library/names/apply")
+async def clean_library_names(req: NamesRequest):
+    """Renames songs of the library. Poll /api/library/job."""
+    return _change_library_names(clean_names.apply, req.names)
+
+@app.post("/api/library/names/undo")
+async def undo_library_names():
+    return _change_library_names(clean_names.undo)
 
 def _trash(target_dir: str, names: List[str]) -> Dict[str, Any]:
     deleted, failed = [], []
@@ -1535,6 +1580,19 @@ async def search_youtube_endpoint(req: SearchRequest, request: Request):
     )
     return {"results": results, "query": query}
 
+MAX_RECORDING_BYTES = 5 * 1024 * 1024
+
+@app.post("/api/listen")
+async def listen_endpoint(recording: UploadFile = File(...), language: str = Form("ar")):
+    """What was said, or which song is playing, in a short recording. The recording is not kept."""
+    data = await recording.read(MAX_RECORDING_BYTES + 1)
+    if len(data) > MAX_RECORDING_BYTES:
+        raise HTTPException(status_code=413, detail="التسجيل طويل، خليه في حدود 10 ثواني")
+    try:
+        return await run_in_threadpool(listen.listen, data, language)
+    except listen.ListenError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
 @app.post("/api/trim")
 async def trim_audio_endpoint(req: TrimRequest):
     cfg = load_config()
@@ -1934,7 +1992,7 @@ async def cancel_mood_scan():
     return {"status": "cancelling"}
 
 def _songs_not_on(root: str) -> List[Dict[str, Any]]:
-    """The songs of the library that are nowhere on the drive. Edited copies and ringtones are left out."""
+    """The songs and videos of the library that are nowhere on the drive. Edited copies and ringtones are left out."""
     folder = _resolve_target_folder(None)
     if not os.path.isdir(folder):
         return []
@@ -1942,15 +2000,16 @@ def _songs_not_on(root: str) -> List[Dict[str, Any]]:
     songs = []
     for f in _with_moods(list_media(folder)):
         path = os.path.join(folder, f["name"])
-        if f["name"].lower().endswith(mood_sort.AUDIO_EXTS) and not f["is_ringtone"] and not f["parent"] and not find(path):
-            songs.append({**f, "size": os.path.getsize(path)})
+        if not f["is_ringtone"] and not f["parent"] and not find(path):
+            songs.append({**f, "size": os.path.getsize(path), **({"mood": mood_sort.VIDEOS, "mood_sure": True} if f["is_video"] else {})})
     return songs
 
 @app.post("/api/sync/moods/missing")
 async def songs_missing_on_drive(req: MoodRequest):
-    """How many songs of the library are not on the drive yet."""
+    """How many songs and videos of the library are not on the drive yet."""
     songs = await _on_drive(req.drive_path, _songs_not_on)
-    return {"count": len(songs), "bytes": sum(s["size"] for s in songs)}
+    videos = sum(s["is_video"] for s in songs)
+    return {"count": len(songs) - videos, "videos": videos, "bytes": sum(s["size"] for s in songs)}
 
 @app.post("/api/sync/moods/missing/scan")
 async def scan_missing_songs(req: MoodRequest):
@@ -1974,7 +2033,7 @@ async def scan_missing_songs(req: MoodRequest):
 
 def _remember_picks(req: MoodApplyRequest) -> None:
     try:
-        _save_mood_choices({mood_sort.choice_key(os.path.basename(p)): req.moods[p] for p in req.changed if p in req.moods})
+        _save_mood_choices({mood_sort.choice_key(os.path.basename(p)): req.moods[p] for p in req.changed if req.moods.get(p) in mood_sort.MOODS})
     except OSError as e:
         print(f"Could not save mood choices: {e}")
 
@@ -2011,6 +2070,30 @@ async def apply_moods(req: MoodApplyRequest):
 async def undo_moods(req: MoodRequest):
     """Puts the sorted songs back where they were."""
     return await _change_drive(req.drive_path, mood_sort.undo)
+
+@app.post("/api/sync/names")
+async def preview_drive_names(req: NamesRequest):
+    """The clean names the songs on the drive could have. Changes nothing."""
+    return await _on_drive(req.drive_path, lambda root: clean_names.preview(
+        root, os.path.join(root, clean_names.RECORD_NAME), _style(req), True))
+
+async def _change_drive_names(drive_path: str, change, *args) -> Dict[str, str]:
+    root = await _on_drive(drive_path, lambda root: root)
+
+    def work():
+        result = change(root, os.path.join(root, clean_names.RECORD_NAME), *args, True, mood_job, mood_cancel)
+        _songs_renamed(result["renamed"], in_library=False)
+        return result
+    return _start_mood_job("names", work)
+
+@app.post("/api/sync/names/apply")
+async def clean_drive_names(req: NamesRequest):
+    """Renames songs on the drive. Poll /api/sync/moods/status."""
+    return await _change_drive_names(req.drive_path, clean_names.apply, req.names)
+
+@app.post("/api/sync/names/undo")
+async def undo_drive_names(req: NamesRequest):
+    return await _change_drive_names(req.drive_path, clean_names.undo)
 
 # ==========================================
 # VIDEO HUB ENDPOINTS (EXTRACT AUDIO / TRIM / COMPRESS)
@@ -2424,7 +2507,7 @@ async def delete_cookies_api():
 # AUTO-UPDATE ENGINE (GITHUB RELEASES)
 # ==========================================
 
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.6.1"
 GITHUB_REPO = "AlAhmedElHamed/Mazekty"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 

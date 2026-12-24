@@ -8,6 +8,7 @@ Builds:
 """
 
 import os
+import re
 import sys
 import shutil
 import subprocess
@@ -46,6 +47,26 @@ def find_iscc() -> str:
             return c
     return ""
 
+def write_version_file() -> str:
+    """Who made the program and which version it is, as Windows shows them in the file's properties.
+
+    Without them the program is an unnamed file, which antivirus programs trust less.
+    """
+    with open(os.path.join(SCRIPT_DIR, "installer_windows.iss"), encoding="utf-8") as f:
+        version = re.search(r'#define MyAppVersion "([\d.]+)"', f.read()).group(1)
+    numbers = tuple(int(n) for n in (version.split(".") + ["0"] * 4)[:4])
+    texts = {
+        "CompanyName": "Mazekty Media", "ProductName": "Mazekty Pro", "FileDescription": "Mazekty Pro",
+        "ProductVersion": version, "FileVersion": version, "InternalName": APP_NAME, "OriginalFilename": f"{APP_NAME}.exe",
+    }
+    lines = ", ".join(f"StringStruct({k!r}, {v!r})" for k, v in texts.items())
+    os.makedirs(BUILD_DIR, exist_ok=True)
+    path = os.path.join(BUILD_DIR, "version_info.txt")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"VSVersionInfo(ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}), kids=["
+                f"StringFileInfo([StringTable('040904B0', [{lines}])]), VarFileInfo([VarStruct('Translation', [1033, 1200])])])\n")
+    return path
+
 def main():
     print("=" * 60)
     print("  Building Mazekty Pro Windows Standalone & Installer")
@@ -66,6 +87,7 @@ def main():
         "--onedir",
         "--windowed",  # No black console window
         f"--icon={os.path.join(SCRIPT_DIR, 'AppIcon.ico')}",
+        f"--version-file={write_version_file()}",
         f"--add-data={os.path.join(ROOT_DIR, 'static')};static",
         f"--add-data={os.path.join(SCRIPT_DIR, 'AppIcon.ico')};.",
         f"--add-data={os.path.join(ROOT_DIR, 'AppIcon.png')};.",

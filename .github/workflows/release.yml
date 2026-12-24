@@ -67,6 +67,21 @@ jobs:
             exit $p.ExitCode
           }
 
+      - name: Scan with Microsoft Defender
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          $scanner = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+          if (-not $scanner) { $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          & $scanner -SignatureUpdate
+          foreach ($file in "dist\Mazekty\Mazekty.exe", "build\windows\Mazekty_Windows_Setup.exe") {
+            $result = & $scanner -Scan -ScanType 3 -File (Resolve-Path $file).Path -DisableRemediation | Out-String
+            $result
+            # Exit code 2 can also mean that the scan could not run, so the answer itself is read.
+            if ($result -match "Threat\s+:") { Write-Error "Defender calls $file a threat: do not release it"; exit 1 }
+          }
+          exit 0
+
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:

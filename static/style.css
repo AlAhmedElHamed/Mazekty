@@ -318,6 +318,8 @@ body.is-playing .bars i { animation: bars .9s ease-in-out infinite alternate; }
 .card-play { position: absolute; inset-block-end: 10px; inset-inline-end: 10px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); opacity: 0; transform: translateY(6px); transition: opacity .18s, transform .18s; }
 .card:hover .card-play, .card-art:focus-visible .card-play { opacity: 1; transform: none; }
 .card-time { position: absolute; inset-block-end: 8px; inset-inline-start: 8px; background: rgba(6, 16, 19, .78); color: #fff; border-radius: 6px; padding: 2px 7px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.card-actions .btn { flex: 1 1 auto; }
 .card-list { display: grid; place-items: center; padding: 5px 7px; }
 .waiting { opacity: .45; pointer-events: none; }
 .card-row { display: flex; align-items: start; gap: 6px; }

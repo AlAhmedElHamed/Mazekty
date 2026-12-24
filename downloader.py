@@ -77,7 +77,7 @@ class _NameSong(PostProcessor):
 
 
 class YouTubeDownloader:
-    def __init__(self, output_dir: str = "downloads"):
+    def __init__(self, output_dir: str):
         self.output_dir = os.path.abspath(output_dir)
         os.makedirs(self.output_dir, exist_ok=True)
 

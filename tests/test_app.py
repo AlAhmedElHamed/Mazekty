@@ -917,6 +917,17 @@ def test_asking_for_a_playlist(text, query):
     assert listen.playlist_wanted(text) == query
 
 
+def test_opening_a_playlist_writes_nothing_where_the_app_runs(app, monkeypatch, tmp_path):
+    """Installed, the app runs from Program Files, where making a folder is refused."""
+    here = tmp_path / "program files"
+    here.mkdir()
+    monkeypatch.chdir(here)
+    monkeypatch.setattr(server.downloader_instance, "get_info", lambda url: {"is_playlist": True, "entries": [], "url": url})
+    answer = app.pc.post("/api/analyze", json={"url": "https://www.youtube.com/playlist?list=PL1"})
+    assert answer.status_code == 200 and answer.json()["results"][0]["status"] == "success"
+    assert os.listdir(here) == []
+
+
 def test_search_finds_songs_or_playlists(app, pro, monkeypatch):
     asked = []
 

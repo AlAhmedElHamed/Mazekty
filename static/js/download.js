@@ -158,14 +158,21 @@ function songCard(r) {
     el('button.btn.small', { type: 'button', onclick: e => get(e.currentTarget) }, icon('download'), el('span', {}, t('btn_download'))));
 }
 
-// A playlist opens its songs first, since its length is not known before that.
+// A playlist comes down whole, or opens its songs to choose from.
 function playlistCard(r) {
-  const button = el('button.btn.small', { type: 'button', onclick: () => open() }, icon('list'), el('span', {}, t('btn_see_songs')));
-  const open = () => openLinks(r.url, button, true);
+  const see = el('button.btn.small', { type: 'button', onclick: () => open() }, el('span', {}, t('btn_see_songs')));
+  const open = () => openLinks(r.url, see, true);
+  const all = el('button.btn.small.primary', {
+    type: 'button',
+    onclick: () => withBusy(all, async () => {
+      await startDownload(r.url);
+      setButton(all, 'check', t('added_to_queue'));
+    })
+  }, icon('download'), el('span', {}, t('btn_download_list')));
   return el('div.card', {},
     el('button.card-art', { type: 'button', 'aria-label': `${t('btn_see_songs')}: ${r.title}`, onclick: open },
       artOf(r), el('span.card-time.card-list', {}, icon('list'))),
-    resultText(r), button);
+    resultText(r), el('div.card-actions', {}, all, see));
 }
 
 // ---------- Choosing from a playlist ----------

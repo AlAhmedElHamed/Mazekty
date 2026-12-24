@@ -2329,13 +2329,12 @@ async def analyze_url(req: AnalyzeRequest, request: Request):
     if not urls:
         raise HTTPException(status_code=400, detail="لم يتم العثور على روابط صالحة")
 
-    downloader = YouTubeDownloader()
     results = []
     loop = asyncio.get_running_loop()
 
     for u in urls[:10]:
         try:
-            info = await loop.run_in_executor(None, downloader.get_info, u)
+            info = await loop.run_in_executor(None, downloader_instance.get_info, u)
             results.append({"url": u, "status": "success", "data": info})
         except Exception as e:
             results.append({"url": u, "status": "error", "message": str(e)})
@@ -2515,7 +2514,7 @@ async def delete_cookies_api():
 # AUTO-UPDATE ENGINE (GITHUB RELEASES)
 # ==========================================
 
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.6.4"
 GITHUB_REPO = "AlAhmedElHamed/Mazekty"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 

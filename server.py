@@ -16,7 +16,7 @@ import urllib.request
 import urllib.parse
 from collections import defaultdict
 from http.cookies import SimpleCookie
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Literal, Optional
 from contextlib import asynccontextmanager
 from pydantic import BaseModel
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, UploadFile, File, Form, Request
@@ -564,6 +564,7 @@ async def queue_worker():
                 "event": "item_completed",
                 "item_id": item_id,
                 "title": final_title,
+                "file": info["file_name"],
                 "stats": session_stats
             })
             await _add_to_source_playlist(item, info["file_name"])
@@ -670,6 +671,7 @@ class DownloadRequest(BaseModel):
 class SearchRequest(BaseModel):
     query: str
     limit: Optional[int] = 12
+    kind: Optional[Literal["songs", "playlists"]] = None  # None: playlists when the words ask for one
 
 class TrimRequest(BaseModel):
     filename: str
@@ -1573,12 +1575,18 @@ async def search_youtube_endpoint(req: SearchRequest, request: Request):
     if not query:
         return {"results": []}
 
+    kind = req.kind or "songs"
+    if not req.kind:
+        named = listen.playlist_wanted(query)
+        if named:
+            query, kind = named, "playlists"
+
     loop = asyncio.get_running_loop()
     results = await loop.run_in_executor(
         None,
-        lambda: downloader_instance.search_youtube(query=query, limit=req.limit or 12)
+        lambda: downloader_instance.search_youtube(query=query, limit=req.limit or 12, playlists=kind == "playlists")
     )
-    return {"results": results, "query": query}
+    return {"results": results, "query": query, "kind": kind}
 
 MAX_RECORDING_BYTES = 5 * 1024 * 1024
 
@@ -2507,7 +2515,7 @@ async def delete_cookies_api():
 # AUTO-UPDATE ENGINE (GITHUB RELEASES)
 # ==========================================
 
-APP_VERSION = "1.6.1"
+APP_VERSION = "1.6.2"
 GITHUB_REPO = "AlAhmedElHamed/Mazekty"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 

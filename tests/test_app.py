@@ -906,6 +906,43 @@ def test_only_the_song_is_searched_for(said, query):
     assert listen.wanted(said) == query
 
 
+@pytest.mark.parametrize("text, query", [
+    ("دور لي على بلاي ليست فيها عمرو دياب", "عمرو دياب"), ("بلاي ليست أغاني أفراح", "أغاني أفراح"),
+    ("شغل بلاي ليست بتاعت كايروكي", "كايروكي"), ("عايز بلايليست انغام", "انغام"), ("عمرو دياب بلاي ليست", "عمرو دياب"),
+    ("قائمة تشغيل فيروز", "فيروز"), ("احلى بلاي ليست رومانسي", "احلى رومانسي"), ("هات لي البلاي ليست بتاعة وائل جسار", "وائل جسار"),
+    ("find me a playlist of Adele", "Adele"), ("90s playlist", "90s"), ("بلاي ليست", "بلاي ليست"),
+    ("بلاي ليست منير", "منير"), ("عمرو دياب", None), ("Play Hard", None), ("هات ايديك", None),
+])
+def test_asking_for_a_playlist(text, query):
+    assert listen.playlist_wanted(text) == query
+
+
+def test_search_finds_songs_or_playlists(app, pro, monkeypatch):
+    asked = []
+
+    class Fake:
+        def __init__(self, opts): asked.append(opts["playlistend"])
+        def __enter__(self): return self
+        def __exit__(self, *rest): return False
+        def extract_info(self, query, download):
+            asked.append(query)
+            return {"entries": iter([None, {"id": "PL1", "title": "Mix", "channel": "Me", "duration": None,
+                                            "thumbnails": [{"url": "small"}, {"url": "big"}], "url": "https://www.youtube.com/playlist?list=PL1"}])}
+
+    monkeypatch.setattr("downloader.yt_dlp.YoutubeDL", Fake)
+    search = lambda **body: app.pc.post("/api/search", json=body).json()
+
+    lists = search(query="بلاي ليست فيها عمرو & دياب")
+    assert (lists["kind"], lists["query"]) == ("playlists", "عمرو & دياب")
+    assert lists["results"] == [{"id": "PL1", "title": "Mix", "uploader": "Me", "thumbnail": "big", "url": "https://www.youtube.com/playlist?list=PL1"}]
+    assert asked[0] == 12 and asked[1].startswith("https://www.youtube.com/results?search_query=") and " & " not in asked[1]
+
+    assert search(query="عمرو دياب")["kind"] == "songs" and asked[-1] == "ytsearch12:عمرو دياب"
+    assert search(query="عمرو دياب", kind="playlists")["kind"] == "playlists" and "/results?" in asked[-1]
+    assert search(query="playlist", kind="songs")["kind"] == "songs" and asked[-1] == "ytsearch12:playlist"
+    assert app.pc.post("/api/search", json={"query": "x", "kind": "albums"}).status_code == 422
+
+
 @needs_ffmpeg
 def test_listening_picks_the_song_or_the_words(app, pro, tmp_path, monkeypatch):
     def hear(seconds, words, song):

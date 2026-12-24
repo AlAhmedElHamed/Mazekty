@@ -133,6 +133,33 @@ def wanted(said: str) -> str:
     return _ASKING.sub("", said, count=1).strip() or said
 
 
+# "دور لي على بلاي ليست فيها كذا" asks for a playlist, so only what should be in it is searched for.
+_PLAYLIST = re.compile(
+    r"(?<!\w)(?:[بول]?(?:ال)?|لل)(?:بلاي\s*ليست(?:ات|[ةه])?|(?:قا[ئي]م[ةه]|قوا[ئي]م)\s+(?:ال)?تشغيل)(?!\w)|\bplay\s?lists?\b",
+    re.IGNORECASE,
+)
+_ASKING_PLAYLIST = re.compile(
+    r"^(?:(?:لو سمحت|من فضلك|ممكن|يا ريت|please)\s+)*"
+    r"(?:(?:عايز|عاوز)(?:[ةه]|ين)?(?:\s+[اأ]سمع)?"
+    r"|(?:شغل|حمل|نزل|هات|سمع|جيب|دور|[اإ]بحث)(?:ي|و)?\s*(?:لي|لى|لنا|ني)?"
+    r"|play|find|get|download|search|look)?"
+    r"(?:\s*(?<!\w)(?:على|علي|عن|[اأ]ي|me|for|a|an|the|any))*\s*$",
+    re.IGNORECASE,
+)
+_IN_PLAYLIST = re.compile(r"^\s*(?:(?:[اأ]سمها|فيها|فيه|فيهم|بتاع(?:[ةهت])?|عن|من|of|with|for|by|called)(?!\w)\s*)+", re.IGNORECASE)
+
+
+def playlist_wanted(text: str) -> Optional[str]:
+    """What to look for when the words ask for a playlist, otherwise None."""
+    text = re.sub(r"[ًٌٍَُِّْ]", "", text).strip()
+    found = _PLAYLIST.search(text)
+    if not found:
+        return None
+    before = _ASKING_PLAYLIST.sub("", text[:found.start()]).strip()
+    after = _IN_PLAYLIST.sub("", text[found.end():]).strip()
+    return f"{before} {after}".strip() or text
+
+
 def listen(recording: bytes, language: str) -> Dict[str, Optional[str]]:
     """{"kind": "song" or "words" or None, "query": what to search for, "heard": what to show}"""
     sound = _samples(recording)

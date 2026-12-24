@@ -187,7 +187,7 @@ const events = {
   items_queued(m) { m.items.forEach(renderTask); },
   item_started(m) { updateTask(m.item_id, { status: 'downloading', title: m.title, percent: 0 }); },
   progress(m) { updateTask(m.item_id, { status: m.status, percent: m.percent, speed: m.speed }); },
-  item_completed(m) { finished(m, { status: 'completed', title: m.title }); },
+  item_completed(m) { finished(m, { status: 'completed', title: m.title, file: m.file }); },
   item_skipped(m) { finished(m, { status: 'skipped', existing_file: m.existing_file }); },
   item_error(m) { updateTask(m.item_id, { status: 'error', error: m.error }); playSound('error'); },
   item_cancelled(m) { updateTask(m.item_id, { status: 'cancelled' }); },
@@ -284,6 +284,7 @@ async function start() {
   initTransfer();
 
   applyConfig(await api('/api/config').catch(() => ({})));
+  placeDownloads();
   openView('home');
   connect();
   loadLibrary();

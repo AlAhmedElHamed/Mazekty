@@ -59,6 +59,7 @@
     <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="15" rx="2.400"/><circle cx="9" cy="10" r="1.700"/><path d="m4 17.500 5-4 3.500 2.700L16 12.500l4.500 4"/></symbol>
     <symbol id="i-convert" viewBox="0 0 24 24"><path d="M4 8.500h14.500M15 5l3.500 3.500L15 12M20 15.500H5.500M9 12l-3.500 3.500L9 19"/></symbol>
     <symbol id="i-film" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2.400"/><path d="M8 5v14M16 5v14M3.500 12h17"/></symbol>
+    <symbol id="i-tray" viewBox="0 0 24 24"><path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5h-5a3 3 0 0 1-6 0zM4 13l2.700-8h10.600L20 13"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M4 6h11M4 11h11M4 16h6"/><circle cx="16.500" cy="17.500" r="2.300"/><path d="M18.800 17.500V9.500l2.200.8"/></symbol>
     <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.600"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="10" rx="2.200"/><path d="M8.300 10.500V7.700a3.700 3.700 0 0 1 7.400 0v2.800"/></symbol>
@@ -82,6 +83,7 @@
         <button type="button" data-view="library"><svg class="icon"><use href="#i-library"/></svg><span data-i18n="nav_library"></span></button>
         <button type="button" data-view="studio"><svg class="icon"><use href="#i-studio"/></svg><span data-i18n="nav_studio"></span><svg class="icon lock pro-off" hidden><use href="#i-lock"/></svg></button>
         <button type="button" data-view="sync"><svg class="icon"><use href="#i-transfer"/></svg><span data-i18n="nav_sync"></span><svg class="icon lock pro-off" hidden><use href="#i-lock"/></svg></button>
+        <button type="button" id="btnDownloads" aria-expanded="false" aria-controls="downloads"><svg class="icon"><use href="#i-tray"/></svg><span data-i18n="nav_downloads"></span><b class="count" id="downloadsCount" hidden></b></button>
         <button type="button" data-view="settings" class="nav-last"><svg class="icon"><use href="#i-settings"/></svg><span data-i18n="nav_settings"></span></button>
       </nav>
     </aside>
@@ -152,35 +154,13 @@
         <section class="block" id="resultsBlock" hidden>
           <div class="block-head">
             <h2 data-i18n="results_title"></h2>
+            <div class="tabs" role="tablist" id="resultsTabs" data-i18n-label="results_title">
+              <button type="button" role="tab" data-kind="songs" data-i18n="tab_songs"></button>
+              <button type="button" role="tab" data-kind="playlists" data-i18n="results_playlists"></button>
+            </div>
             <button type="button" class="icon-btn" id="btnCloseResults" data-i18n-label="btn_close"><svg class="icon"><use href="#i-x"/></svg></button>
           </div>
           <div class="grid" id="searchResults"></div>
-        </section>
-
-        <section class="block" id="scheduledBlock" hidden>
-          <div class="block-head"><h2 data-i18n="scheduled_title"></h2></div>
-          <div class="rows" id="scheduledList"></div>
-        </section>
-
-        <section class="block" id="queueBlock" hidden>
-          <div class="block-head">
-            <h2 data-i18n="queue_title"></h2>
-            <p class="muted" id="queueStats" role="status"></p>
-            <span class="spacer"></span>
-            <button type="button" class="btn small" id="btnRetryFailed" hidden><svg class="icon"><use href="#i-refresh"/></svg><span data-i18n="btn_retry_failed"></span></button>
-            <button type="button" class="btn small" id="btnPauseQueue"></button>
-            <button type="button" class="btn small" id="btnClearCompleted" data-i18n="btn_clear_completed"></button>
-          </div>
-          <div class="rows" id="tasksList"></div>
-        </section>
-
-        <section class="block" id="recentBlock" hidden>
-          <div class="block-head">
-            <h2 data-i18n="recent_title"></h2>
-            <span class="spacer"></span>
-            <button type="button" class="btn ghost small" id="btnShowAll" data-i18n="btn_show_all"></button>
-          </div>
-          <div class="grid" id="recentGrid"></div>
         </section>
       </section>
 
@@ -407,7 +387,7 @@
         <h2 class="group-title" data-i18n="set_advanced"></h2>
         <div class="panel">
           <div class="setting">
-            <div><strong data-i18n="setting_updates_title"></strong><p><span id="versionLabel">v1.6.1</span> <span id="updateHint" role="status"></span></p></div>
+            <div><strong data-i18n="setting_updates_title"></strong><p><span id="versionLabel">v1.6.2</span> <span id="updateHint" role="status"></span></p></div>
             <button type="button" class="btn" id="btnCheckUpdate" data-i18n="btn_check_updates"></button>
             <button type="button" class="btn primary js-update" hidden></button>
           </div>
@@ -422,6 +402,38 @@
         </div>
       </section>
     </main>
+
+    <!-- Downloads: stays beside every page, so songs can be picked while others come down -->
+    <aside class="downloads" id="downloads" data-i18n-label="queue_title" hidden>
+      <div class="downloads-head">
+        <h2 data-i18n="queue_title"></h2>
+        <button type="button" class="icon-btn" id="btnCloseDownloads" data-i18n-label="btn_close"><svg class="icon"><use href="#i-x"/></svg></button>
+      </div>
+      <p class="muted" id="downloadsEmpty" data-i18n="downloads_empty"></p>
+
+      <section class="downloads-part" id="scheduledBlock" hidden>
+        <h3 data-i18n="scheduled_title"></h3>
+        <div class="rows" id="scheduledList"></div>
+      </section>
+
+      <section class="downloads-part" id="queueBlock" hidden>
+        <p class="muted" id="queueStats" role="status"></p>
+        <div class="actions">
+          <button type="button" class="btn small" id="btnRetryFailed" hidden><svg class="icon"><use href="#i-refresh"/></svg><span data-i18n="btn_retry_failed"></span></button>
+          <button type="button" class="btn small" id="btnPauseQueue"></button>
+          <button type="button" class="btn small" id="btnClearCompleted" data-i18n="btn_clear_completed"></button>
+        </div>
+        <div class="rows" id="tasksList"></div>
+      </section>
+
+      <section class="downloads-part" id="recentBlock" hidden>
+        <div class="downloads-head">
+          <h3 data-i18n="recent_title"></h3>
+          <button type="button" class="btn ghost small" id="btnShowAll" data-i18n="btn_show_all"></button>
+        </div>
+        <div class="rows" id="recentList"></div>
+      </section>
+    </aside>
 
     <!-- Now playing: covers the page, the player bar stays under it -->
     <section class="now" id="nowPlaying" data-i18n-label="player_open" hidden>

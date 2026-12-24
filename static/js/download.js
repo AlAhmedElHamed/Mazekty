@@ -73,7 +73,7 @@ function downloadRequest(urls, selected) {
 
 async function startDownload(urls, selected) {
   await post('/api/download', downloadRequest(urls, selected));
-  notify(t('added_to_queue'), 'success');
+  notify(t('added_to_queue'), 'success', $('#downloads').hidden ? { label: t('queue_title'), run: () => showDownloads(true) } : null);
 }
 
 async function withBusy(button, work) {
@@ -110,36 +110,75 @@ function artOf(item) {
   return img;
 }
 
+let found = { query: '', kind: 'songs', lists: {} }; // The last search: its words, the open tab, and what each tab got.
+
+// Without a kind, the words decide: "بلاي ليست عمرو دياب" opens the playlists.
 function search() {
   const query = urlInput.value.trim();
   withBusy($('#btnGo'), async () => {
-    const { results } = await post('/api/search', { query });
-    const box = $('#searchResults');
+    const answer = await post('/api/search', { query });
+    found = { query: answer.query, kind: answer.kind, lists: { [answer.kind]: answer.results } };
     $('#previewBlock').hidden = true;
-    $('#resultsBlock').hidden = false;
-    if (!results.length) return box.replaceChildren(emptyState('search', t('results_none')));
-    box.replaceChildren(...results.map(r => {
-      const get = async button => {
-        await withBusy(button, async () => {
-          await startDownload(r.url);
-          setButton(button, 'check', t('added_to_queue'));
-        });
-      };
-      return el('div.card', {},
-        el('div.card-art', {}, artOf(r), r.duration && el('span.card-time', {}, time(r.duration))),
-        el('span.song-text', {}, el('strong', { dir: 'auto', title: r.title }, r.title), el('span', { dir: 'auto' }, r.uploader || '')),
-        el('button.btn.small', { type: 'button', onclick: e => get(e.currentTarget) }, icon('download'), el('span', {}, t('btn_download'))));
-    }));
+    showResults();
   });
+}
+
+function showKind(kind) {
+  const mine = found;
+  mine.kind = kind;
+  showResults();
+  if (mine.lists[kind]) return;
+  withBusy($('#btnGo'), async () => {
+    mine.lists[kind] = (await post('/api/search', { query: mine.query, kind })).results;
+    if (found === mine && mine.kind === kind && !$('#resultsBlock').hidden) showResults();
+  });
+}
+
+function showResults() {
+  const { kind, lists } = found;
+  const box = $('#searchResults');
+  $('#resultsBlock').hidden = false;
+  $$('#resultsTabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.kind === kind));
+  box.classList.toggle('waiting', !lists[kind]);
+  if (!lists[kind]) return;
+  if (!lists[kind].length) return box.replaceChildren(emptyState('search', t(kind === 'playlists' ? 'results_none_playlists' : 'results_none')));
+  box.replaceChildren(...lists[kind].map(kind === 'playlists' ? playlistCard : songCard));
+}
+
+const resultText = r => el('span.song-text', {}, el('strong', { dir: 'auto', title: r.title }, r.title), el('span', { dir: 'auto' }, r.uploader || ''));
+
+function songCard(r) {
+  const get = button => withBusy(button, async () => {
+    await startDownload(r.url);
+    setButton(button, 'check', t('added_to_queue'));
+  });
+  return el('div.card', {},
+    el('div.card-art', {}, artOf(r), r.duration && el('span.card-time', {}, time(r.duration))),
+    resultText(r),
+    el('button.btn.small', { type: 'button', onclick: e => get(e.currentTarget) }, icon('download'), el('span', {}, t('btn_download'))));
+}
+
+// A playlist opens its songs first, since its length is not known before that.
+function playlistCard(r) {
+  const button = el('button.btn.small', { type: 'button', onclick: () => open() }, icon('list'), el('span', {}, t('btn_see_songs')));
+  const open = () => openLinks(r.url, button, true);
+  return el('div.card', {},
+    el('button.card-art', { type: 'button', 'aria-label': `${t('btn_see_songs')}: ${r.title}`, onclick: open },
+      artOf(r), el('span.card-time.card-list', {}, icon('list'))),
+    resultText(r), button);
 }
 
 // ---------- Choosing from a playlist ----------
 
 let previewItems = [];
+let previewFromSearch = false;
 
-async function analyze() {
-  await withBusy($('#btnAnalyze'), async () => {
-    const { results } = await post('/api/analyze', { url: urlInput.value.trim() });
+const analyze = () => openLinks(urlInput.value.trim(), $('#btnAnalyze'), false);
+
+async function openLinks(url, button, fromSearch) {
+  if (button.disabled) return;
+  await withBusy(button, async () => {
+    const { results } = await post('/api/analyze', { url });
     const good = results.filter(r => r.status === 'success');
     if (!good.length) throw new Error(results[0]?.message || t('preview_failed'));
     previewItems = good.flatMap(r => r.data.is_playlist ? r.data.entries.map(e => ({ ...e, link: r.url })) : [r.data]);
@@ -154,11 +193,17 @@ async function analyze() {
     }));
     $('#rangeRow').hidden = previewItems.length < 2;
     $('#rangeEnd').value = previewItems.length;
+    previewFromSearch = fromSearch;
     $('#resultsBlock').hidden = true;
     $('#previewBlock').hidden = false;
     countPreview();
     $('#previewBlock').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+}
+
+function closePreview() {
+  $('#previewBlock').hidden = true;
+  if (previewFromSearch) $('#resultsBlock').hidden = false;
 }
 
 const previewBoxes = () => $$('#previewList input');
@@ -183,8 +228,8 @@ function downloadSelected() {
     // A playlist is sent by its own link, so the songs keep its name and order.
     if (links.length) await startDownload(links.join('\n'), items.filter(i => i.link).map(i => i.url));
     if (single.length) await startDownload(single.join('\n'));
-    $('#previewBlock').hidden = true;
-    setComposer('');
+    closePreview();
+    if (!previewFromSearch) setComposer('');
   });
 }
 
@@ -203,6 +248,7 @@ function schedule() {
 
 function renderScheduled(items) {
   $('#scheduledBlock').hidden = items.length === 0;
+  $('#downloadsEmpty').hidden = tasks.size > 0 || items.length > 0;
   $('#scheduledList').replaceChildren(...items.map(item => {
     const when = new Date(item.due * 1000);
     const today = when.toDateString() === new Date().toDateString();
@@ -215,9 +261,30 @@ function renderScheduled(items) {
 
 // ---------- Downloads ----------
 
+const SIDE_BY_SIDE = matchMedia('(min-width: 1000px)'); // Below this the downloads lie over the page.
+const FULL_RAIL = matchMedia('(min-width: 1240px)'); // Below this the menu makes room for them.
+const SMALL = matchMedia('(max-width: 980px)');
+
+function showDownloads(open) {
+  $('#downloads').hidden = !open;
+  $('#downloads').classList.toggle('over', !SIDE_BY_SIDE.matches);
+  $('#btnDownloads').setAttribute('aria-expanded', open);
+  $('#app').classList.toggle('compact', SMALL.matches || (open && !FULL_RAIL.matches));
+}
+
+// The choice is remembered only where the downloads have a place of their own.
+function toggleDownloads() {
+  const open = $('#downloads').hidden;
+  showDownloads(open);
+  if (SIDE_BY_SIDE.matches) savePrefs({ downloads_open: open });
+}
+
+const placeDownloads = () => showDownloads(SIDE_BY_SIDE.matches && state.prefs.downloads_open !== false);
+
 const tasks = new Map(); // item id -> { item, node }
 let queuePaused = false;
 let autoRetries = 0;
+let taskCount = 0;
 let sawWork = false; // Failures from before the app was opened are not retried on their own.
 
 const isLive = item => ['queued', 'downloading', 'converting', 'processing'].includes(item.status);
@@ -225,10 +292,13 @@ const isLive = item => ['queued', 'downloading', 'converting', 'processing'].inc
 function renderTask(item) {
   const old = tasks.get(item.id);
   const node = old?.node || el('div');
-  tasks.set(item.id, { item, node });
+  const number = old?.number ?? ++taskCount;
+  tasks.set(item.id, { item, node, number });
   if (!old) $('#tasksList').prepend(node);
   node.className = `row task ${item.status}`;
   node.dataset.id = item.id;
+  // What is coming down now, then what failed, then the ones waiting in their turn, then the newest finished.
+  node.style.order = item.status === 'queued' ? number - 1e6 : isLive(item) ? number - 3e6 : item.status === 'error' ? number - 2e6 : -number;
 
   const art = artOf(item);
   art.className = 'cover';
@@ -280,6 +350,11 @@ function renderQueue() {
   const failed = items.filter(i => i.status === 'error').length;
   const done = items.filter(i => i.status === 'completed' || i.status === 'skipped').length;
   $('#queueBlock').hidden = items.length === 0;
+  $('#downloadsEmpty').hidden = items.length > 0 || !$('#scheduledBlock').hidden;
+  $('#downloadsCount').hidden = !live && !failed;
+  $('#downloadsCount').textContent = live || failed;
+  $('#downloadsCount').classList.toggle('failed', !live && failed > 0);
+  renderRecent();
   $('#queueStats').textContent = [
     live && t('stat_active', { n: live }), done && t('stat_done', { n: done }), failed && t('stat_fail', { n: failed })
   ].filter(Boolean).join(' • ');
@@ -317,15 +392,20 @@ function retryTask(item) {
   });
 }
 
+let recentShown = '';
+
+// The newest songs, without the ones already in the list above them.
 function renderRecent() {
-  const recent = state.library.filter(f => !f.is_video && !f.parent).sort((a, b) => b.modified - a.modified).slice(0, 12);
+  const above = new Set([...tasks.values()].map(x => x.item.file));
+  const recent = state.library.filter(f => !f.is_video && !f.parent && !above.has(f.name)).sort((a, b) => b.modified - a.modified).slice(0, 12);
+  const now = JSON.stringify([state.lang, recent]);
+  if (now === recentShown) return;
+  recentShown = now;
   $('#recentBlock').hidden = recent.length === 0;
   const names = recent.map(f => f.name);
-  $('#recentGrid').replaceChildren(...recent.map((f, i) => el('div.card', {},
-    el('button.card-art', { type: 'button', 'aria-label': `${t('btn_play_all')}: ${songInfo(f).title}`, onclick: () => playFrom(names, i) },
-      coverImg(f), el('span.card-play', {}, icon('play'))),
-    songText(f))));
-  $$('#recentGrid .cover').forEach(c => c.classList.remove('cover'));
+  $('#recentList').replaceChildren(...recent.map((f, i) =>
+    el('button.row', { type: 'button', 'data-song': f.name, 'aria-label': `${t('btn_play_all')}: ${songInfo(f).title}`, onclick: () => playFrom(names, i) },
+      coverImg(f), songText(f))));
 }
 
 // ---------- Copied links ----------
@@ -376,7 +456,11 @@ function initDownload() {
 
   $('#btnAnalyze').addEventListener('click', analyze);
   $('#btnSchedule').addEventListener('click', () => { if (requirePro(schedule)) schedule(); });
-  $('#btnClosePreview').addEventListener('click', () => { $('#previewBlock').hidden = true; });
+  $('#btnClosePreview').addEventListener('click', closePreview);
+  $('#resultsTabs').addEventListener('click', e => {
+    const kind = e.target.closest('button')?.dataset.kind;
+    if (kind && requirePro(() => showKind(kind))) showKind(kind);
+  });
   $('#btnCloseResults').addEventListener('click', () => { $('#resultsBlock').hidden = true; });
   $('#previewList').addEventListener('change', countPreview);
   $('#btnSelectAll').addEventListener('click', () => checkPreview(() => true));
@@ -390,6 +474,14 @@ function initDownload() {
   $('#btnRetryFailed').addEventListener('click', () => { autoRetries = 0; post('/api/queue/retry-failed').catch(fail); });
   $('#btnPauseQueue').addEventListener('click', () => post(`/api/queue/${queuePaused ? 'resume' : 'pause'}`).catch(fail));
   $('#btnClearCompleted').addEventListener('click', () => post('/api/queue/clear-completed').catch(fail));
-  $('#btnShowAll').addEventListener('click', () => openView('library', 'songs'));
+  $('#btnShowAll').addEventListener('click', () => {
+    if (!SIDE_BY_SIDE.matches) showDownloads(false);
+    openView('library', 'songs');
+  });
+  $('#btnDownloads').addEventListener('click', toggleDownloads);
+  $('#btnCloseDownloads').addEventListener('click', () => { toggleDownloads(); $('#btnDownloads').focus(); });
+  $('#downloads').addEventListener('keydown', e => { if (e.key === 'Escape' && !SIDE_BY_SIDE.matches) $('#btnCloseDownloads').click(); });
+  SIDE_BY_SIDE.addEventListener('change', placeDownloads);
+  [FULL_RAIL, SMALL].forEach(m => m.addEventListener('change', () => showDownloads(!$('#downloads').hidden)));
   window.addEventListener('focus', checkClipboard);
 }

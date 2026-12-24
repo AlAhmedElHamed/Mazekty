@@ -258,8 +258,8 @@ class YouTubeDownloader:
                 return name
         return None
 
-    def search_youtube(self, query: str, limit: int = 12) -> List[Dict[str, Any]]:
-        """Search YouTube directly via yt-dlp (100% free, zero external API keys)."""
+    def search_youtube(self, query: str, limit: int = 12, playlists: bool = False) -> List[Dict[str, Any]]:
+        """Search YouTube for songs, or for playlists, via yt-dlp (100% free, zero external API keys)."""
         if not query or not query.strip():
             return []
 
@@ -268,9 +268,12 @@ class YouTubeDownloader:
             'no_warnings': True,
             'extract_flat': True,
             'skip_download': True,
+            'playlistend': limit,
         }
 
         search_query = f"ytsearch{limit}:{query.strip()}"
+        if playlists:  # The search page itself, with its "Playlists" filter on.
+            search_query = f"https://www.youtube.com/results?search_query={urllib.parse.quote(query.strip())}&sp=EgIQAw%3D%3D"
         results = []
 
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -281,6 +284,15 @@ class YouTubeDownloader:
                     if not e:
                         continue
                     v_id = e.get('id')
+                    if playlists:
+                        results.append({
+                            "id": v_id,
+                            "title": e.get('title') or '',
+                            "uploader": e.get('uploader') or e.get('channel') or '',
+                            "thumbnail": next((x['url'] for x in reversed(e.get('thumbnails') or []) if x.get('url')), ""),
+                            "url": e.get('url') or f"https://www.youtube.com/playlist?list={v_id}"
+                        })
+                        continue
                     results.append({
                         "id": v_id,
                         "title": e.get('title', 'Unknown Title'),

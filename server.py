@@ -8,6 +8,7 @@ import asyncio
 import subprocess
 import traceback
 import tempfile
+import threading
 import urllib.request
 import urllib.parse
 from collections import defaultdict
@@ -20,6 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from downloader import YouTubeDownloader
+from usb_sync import LIBRARY_ID, Source, SyncError, build_plan, execute_plan
 from platform_utils import (
     get_config_path,
     get_cookies_path,
@@ -36,7 +38,6 @@ from platform_utils import (
     detect_connected_android_devices,
     detect_all_connected_mobile_devices,
     detect_usb_storage_drives,
-    sync_to_usb_drive,
     sync_to_android_device,
     trigger_finder_ios_sync
 )
@@ -487,6 +488,7 @@ class ConfigUpdateRequest(BaseModel):
     language: Optional[str] = None
     theme_accent: Optional[str] = None
     theme_mode: Optional[str] = None
+    usb_sync: Optional[Dict[str, Any]] = None
 
 class RetrySingleRequest(BaseModel):
     item_id: str
@@ -548,8 +550,10 @@ class UsbDriveSyncRequest(BaseModel):
     include_videos: bool = True
     create_m3u: bool = True
     preserve_order: bool = False
-    playlist_id: Optional[str] = None
-    files: Optional[List[str]] = None
+    include_library: bool = False
+    playlist_ids: List[str] = []
+    mirror: bool = True
+    confirm_deletes: bool = False
     folder: Optional[str] = None
 
 # ==========================================
@@ -678,16 +682,20 @@ async def update_config(req: ConfigUpdateRequest):
         updates["theme_accent"] = req.theme_accent
     if req.theme_mode:
         updates["theme_mode"] = req.theme_mode
+    if req.usb_sync is not None:
+        updates["usb_sync"] = req.usb_sync
     return save_config(updates)
 
 @app.post("/api/select-folder")
-async def select_folder():
+async def select_folder(save: bool = True):
+    """Opens the folder chooser. save=false only returns the choice (e.g. a USB target)."""
     cfg = load_config()
     current_dir = cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
     loop = asyncio.get_running_loop()
     chosen = await loop.run_in_executor(None, lambda: choose_folder_dialog(initial_dir=current_dir))
     if chosen:
-        save_config({"download_folder": chosen})
+        if save:
+            save_config({"download_folder": chosen})
         return {"folder": chosen}
     return {"folder": None}
 
@@ -1244,57 +1252,100 @@ async def get_usb_storage_drives():
     drives = await loop.run_in_executor(None, detect_usb_storage_drives)
     return {"drives": drives, "count": len(drives)}
 
-@app.post("/api/sync/usb-drive")
-async def sync_to_usb_drive_endpoint(req: UsbDriveSyncRequest):
-    """Syncs audio/video library or a specific playlist directly onto a USB flash drive."""
-    cfg = load_config()
-    target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
+usb_sync_job: Dict[str, Any] = {"state": "idle"}
+usb_sync_cancel = threading.Event()
+
+def _plan_usb_sync(req: UsbDriveSyncRequest):
+    target_dir = _resolve_target_folder(req.folder)
     if not os.path.isdir(target_dir):
         raise HTTPException(status_code=404, detail="مجلد التحميل غير موجود")
 
     audio_exts = (".mp3", ".m4a", ".flac", ".wav", ".m4r", ".aac")
     video_exts = (".mp4",)
     allowed_exts = (audio_exts if req.include_audio else ()) + (video_exts if req.include_videos else ())
-    if not allowed_exts and not req.files and not req.playlist_id:
+    if not allowed_exts:
         raise HTTPException(status_code=400, detail="اختر نوع الوسائط (صوت أو فيديو) للمزامنة")
 
-    selected_files: List[str] = []
-    if req.files:
-        for fname in req.files:
-            fpath = validate_file_path(target_dir, fname)
-            if os.path.isfile(fpath):
-                selected_files.append(fpath)
-    elif req.playlist_id:
-        playlists = load_playlists()
-        pl = next((p for p in playlists if p.get("id") == req.playlist_id), None)
+    playlists = {p["id"]: p for p in load_playlists()}
+    sources: List[Source] = []
+    if req.include_library:
+        names = sorted((e.name for e in os.scandir(target_dir) if e.is_file()), key=str.lower)
+        sources.append(Source(LIBRARY_ID, "Library", [
+            (n, os.path.join(target_dir, n)) for n in names if n.lower().endswith(allowed_exts)
+        ]))
+    for pid in dict.fromkeys(req.playlist_ids):
+        pl = playlists.get(pid)
         if not pl:
             raise HTTPException(status_code=404, detail="قائمة التشغيل غير موجودة")
-        for fname in pl.get("tracks", []):
-            fpath = validate_file_path(target_dir, fname)
-            if os.path.isfile(fpath):
-                selected_files.append(fpath)
-    else:
-        for entry in sorted(os.scandir(target_dir), key=lambda e: e.name.lower()):
-            if entry.is_file() and entry.name.lower().endswith(allowed_exts):
-                selected_files.append(entry.path)
+        sources.append(Source(pid, pl["name"], [
+            (t, validate_file_path(target_dir, t)) for t in pl.get("tracks", []) if t.lower().endswith(allowed_exts)
+        ]))
+    if not sources:
+        raise HTTPException(status_code=400, detail="اختر قائمة تشغيل واحدة على الأقل للمزامنة")
 
-    if not selected_files:
-        return {"success": False, "message": "لا توجد ملفات مطابقة للمزامنة على الفلاشة"}
-
-    loop = asyncio.get_running_loop()
-    res = await loop.run_in_executor(
-        None,
-        lambda: sync_to_usb_drive(
-            target_drive_path=req.drive_path,
-            file_paths=selected_files,
-            folder_name=req.folder_name or "Mazekty",
+    try:
+        return build_plan(
+            drive_path=req.drive_path,
+            root_name=req.folder_name or "Mazekty",
+            sources=sources,
+            known_ids=set(playlists),
+            source_dir=target_dir,
+            mirror=req.mirror,
             create_m3u=req.create_m3u,
-            preserve_order=req.preserve_order
+            number_files=req.preserve_order,
         )
-    )
-    if not res.get("success"):
-        raise HTTPException(status_code=400, detail=res.get("message", "فشلت المزامنة مع الفلاشة"))
-    return res
+    except SyncError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except OSError as e:
+        raise HTTPException(status_code=400, detail=f"تعذرت قراءة الفلاشة: {e.strerror or e}")
+
+@app.post("/api/sync/usb-drive/plan")
+async def plan_usb_drive_sync(req: UsbDriveSyncRequest):
+    """Previews a sync: what would be copied, renamed and deleted. Changes nothing."""
+    loop = asyncio.get_running_loop()
+    plan = await loop.run_in_executor(None, _plan_usb_sync, req)
+    return plan.summary()
+
+def _run_usb_sync(plan) -> None:
+    try:
+        result = execute_plan(plan, usb_sync_job, usb_sync_cancel)
+        usb_sync_job.update(state="cancelled" if result["cancelled"] else "done", result=result)
+    except SyncError as e:
+        usb_sync_job.update(state="error", message=str(e))
+    except Exception as e:
+        traceback.print_exc()
+        usb_sync_job.update(state="error", message=str(e))
+
+@app.post("/api/sync/usb-drive")
+async def start_usb_drive_sync(req: UsbDriveSyncRequest):
+    """Starts syncing playlists and/or the library to a USB drive. Poll /status for progress."""
+    if usb_sync_job["state"] == "running":
+        raise HTTPException(status_code=409, detail="هناك مزامنة شغالة بالفعل")
+    usb_sync_job.clear()
+    usb_sync_job["state"] = "running"
+    usb_sync_cancel.clear()
+    started = False
+    try:
+        loop = asyncio.get_running_loop()
+        plan = await loop.run_in_executor(None, _plan_usb_sync, req)
+        if plan.delete_names and not req.confirm_deletes:
+            raise HTTPException(status_code=409, detail="المزامنة ستحذف ملفات من الفلاشة وتحتاج تأكيداً")
+        threading.Thread(target=_run_usb_sync, args=(plan,), daemon=True).start()
+        started = True
+    finally:
+        if not started:
+            usb_sync_job.clear()
+            usb_sync_job["state"] = "idle"
+    return {"status": "started"}
+
+@app.get("/api/sync/usb-drive/status")
+async def usb_drive_sync_status():
+    return dict(usb_sync_job)
+
+@app.post("/api/sync/usb-drive/cancel")
+async def cancel_usb_drive_sync():
+    usb_sync_cancel.set()
+    return {"status": "cancelling"}
 
 # ==========================================
 # VIDEO HUB ENDPOINTS (EXTRACT AUDIO / TRIM / COMPRESS)
@@ -1389,8 +1440,10 @@ def load_playlists() -> List[Dict[str, Any]]:
 
 def save_playlists(playlists: List[Dict[str, Any]]) -> None:
     os.makedirs(os.path.dirname(PLAYLISTS_FILE), exist_ok=True)
-    with open(PLAYLISTS_FILE, "w", encoding="utf-8") as f:
+    tmp = PLAYLISTS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(playlists, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, PLAYLISTS_FILE)
 
 @app.get("/api/playlists")
 async def list_playlists_api():
@@ -1409,6 +1462,19 @@ async def create_playlist_api(req: PlaylistCreateRequest):
         "created_at": int(time.time())
     }
     playlists.append(pl)
+    save_playlists(playlists)
+    return {"playlist": pl, "playlists": playlists}
+
+@app.patch("/api/playlists/{playlist_id}")
+async def rename_playlist_api(playlist_id: str, req: PlaylistCreateRequest):
+    name = (req.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="اسم القائمة مطلوب")
+    playlists = load_playlists()
+    pl = next((p for p in playlists if p.get("id") == playlist_id), None)
+    if not pl:
+        raise HTTPException(status_code=404, detail="قائمة التشغيل غير موجودة")
+    pl["name"] = name
     save_playlists(playlists)
     return {"playlist": pl, "playlists": playlists}
 

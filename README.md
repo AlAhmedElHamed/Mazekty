@@ -70,6 +70,13 @@ Mazekty defaults to **English** and provides real-time instant localization acro
 - **Custom Playlist Creation**:
   - Create custom playlists (e.g. *Gym Hits*, *Roadtrip 2026*) and sync selected songs directly into named Apple Music playlists.
 
+## 🚗 Playlists & USB Flash Drive Sync
+
+- Create any number of playlists, and add tracks in bulk or straight from the library and video pages.
+- Sync several playlists at once: each gets its own folder and `.m3u` on the drive.
+- Later syncs copy only what is new. Reordering or renaming a playlist renames files instead of copying them again.
+- Songs removed from a playlist can be removed from the drive too, after a confirmation. Mazekty only ever deletes files it copied there itself.
+
 ---
 
 ## 💻 Installation & Platforms

@@ -4066,7 +4066,7 @@ html[dir="ltr"] .clipboard-toast {
   align-items: start;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1240px) {
   .playlists-layout-grid {
     grid-template-columns: 1fr;
   }
@@ -4125,4 +4125,84 @@ html[dir="ltr"] .clipboard-toast {
   background: var(--bg-subtle);
   padding: 2px 8px;
   border-radius: var(--radius-full);
+}
+
+/* Multi-select lists: track picker, USB sync sources, add-to-playlist */
+.check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 0.88rem;
+  color: var(--text-strong);
+}
+
+.check-row:hover {
+  background: var(--bg-card-hover);
+}
+
+.check-row input {
+  flex: 0 0 auto;
+  accent-color: var(--primary);
+}
+
+.check-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[dir="rtl"] .check-row-name {
+  text-align: right;
+}
+
+.playlist-add-track-row {
+  flex-wrap: wrap;
+}
+
+.playlist-add-track-row input {
+  min-width: 180px;
+}
+
+.track-picker summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--text-strong);
+}
+
+.usb-feedback {
+  white-space: pre-line;
+}
+
+.usb-progress {
+  margin-top: 14px;
+}
+
+.usb-progress progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--primary);
+}
+
+.usb-progress-text {
+  margin-top: 6px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
 }

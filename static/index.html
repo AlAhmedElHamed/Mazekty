@@ -557,7 +557,8 @@
             <div class="card glass-card playlists-detail-card">
               <div class="card-header">
                 <div class="title-with-badge">
-                  <h3 class="card-title" id="activePlaylistTitle" data-i18n="select_playlist_prompt">اختر قائمة تشغيل</h3>
+                  <h3 class="card-title" id="activePlaylistTitle">اختر قائمة تشغيل</h3>
+                  <input type="text" id="renamePlaylistInput" class="text-control hidden" dir="auto" />
                   <span class="glowing-badge" id="activePlaylistCount">0</span>
                 </div>
                 <div class="library-tools" id="playlistActionBtns">
@@ -581,18 +582,25 @@
                     <span>🚗</span>
                     <span data-i18n="btn_sync_car_usb">فلاشة السيارة</span>
                   </button>
+                  <button type="button" class="tool-btn hover-glow" id="btnRenamePlaylist" title="تغيير اسم القائمة">✏️</button>
                   <button type="button" class="tool-btn danger hover-glow" id="btnDeletePlaylist" title="حذف القائمة">🗑️</button>
                 </div>
               </div>
 
               <!-- Add Track to Playlist Row -->
-              <div class="playlist-add-track-row">
-                <select id="playlistAddTrackSelect" class="select-control flex-1"></select>
-                <button type="button" class="tool-btn highlight hover-lift" id="btnAddTrackToPlaylist">
-                  <span>➕</span>
-                  <span data-i18n="btn_add_to_playlist">إضافة للقائمة</span>
-                </button>
-              </div>
+              <details class="track-picker" id="trackPicker">
+                <summary>➕ <span data-i18n="picker_title">إضافة أغاني وفيديوهات من المكتبة</span></summary>
+                <div class="playlist-add-track-row mt-3">
+                  <input type="text" id="pickerFilter" class="text-control flex-1" placeholder="ابحث..." data-i18n-placeholder="picker_filter_placeholder" dir="auto" />
+                  <button type="button" class="tool-btn hover-glow" id="btnPickerAll" data-i18n="picker_select_all">تحديد الكل</button>
+                  <button type="button" class="tool-btn highlight hover-lift" id="btnAddTrackToPlaylist" disabled>
+                    <span>➕</span>
+                    <span data-i18n="btn_add_to_playlist">إضافة للقائمة</span>
+                    <span id="pickerCount">(0)</span>
+                  </button>
+                </div>
+                <div class="check-list mt-3" id="pickerList"></div>
+              </details>
 
               <div id="playlistTracksList" class="library-list mt-3">
                 <div class="empty-state">
@@ -1258,18 +1266,21 @@
                 <select id="usbDriveSelect" class="select-control"></select>
               </div>
               <div class="option-item">
-                <label for="usbPlaylistSelect" class="option-label" data-i18n="car_usb_source_label">المصدر المطلوب نقله:</label>
-                <select id="usbPlaylistSelect" class="select-control">
-                  <option value="__all__" data-i18n="car_usb_all_library">📚 كل المكتبة (أغاني + فيديوهات)</option>
-                </select>
-              </div>
-              <div class="option-item">
                 <label for="usbTargetFolderName" class="option-label" data-i18n="car_usb_folder_label">اسم المجلد على الفلاشة:</label>
                 <input type="text" id="usbTargetFolderName" class="text-control" value="Mazekty" dir="auto" />
               </div>
             </div>
 
+            <div class="mt-3">
+              <div class="option-label" data-i18n="car_usb_source_label">اختر القوائم المطلوب مزامنتها (كل قائمة في مجلد مستقل):</div>
+              <div class="check-list" id="usbSourceList"></div>
+            </div>
+
             <div class="checkbox-row-enhanced mt-3">
+              <label class="checkbox-label">
+                <input type="checkbox" id="usbMirror" checked />
+                <span data-i18n="car_usb_mirror">🔁 حذف ما أُزيل من القائمة من على الفلاشة</span>
+              </label>
               <label class="checkbox-label">
                 <input type="checkbox" id="usbIncludeAudio" checked />
                 <span data-i18n="car_usb_include_audio">🎵 تضمين ملفات الصوت</span>
@@ -1293,6 +1304,12 @@
                 <span>🚗</span>
                 <span data-i18n="btn_sync_to_usb_now">بدء النقل والمزامنة لفلاشة السيارة الآن</span>
               </button>
+              <button type="button" class="tool-btn danger hidden" id="btnCancelUsbSync" data-i18n="btn_cancel">إلغاء</button>
+            </div>
+
+            <div id="usbSyncProgress" class="usb-progress hidden">
+              <progress id="usbProgressBar" max="1" value="0"></progress>
+              <div class="usb-progress-text" id="usbProgressText" dir="auto"></div>
             </div>
 
             <div id="usbSyncFeedback" class="sync-feedback-box hidden"></div>
@@ -1481,6 +1498,23 @@
   </footer>
 
   <!-- MODAL: ID3 TAG EDITOR [NEW FREE] -->
+  <div class="modal-overlay hidden" id="addToPlaylistOverlay">
+    <div class="modal-dialog glass-card">
+      <div class="modal-header">
+        <h3 class="modal-title">🎶 <span data-i18n="btn_add_to_playlist">إضافة للقائمة</span></h3>
+        <button type="button" class="tool-btn" id="btnCloseAddToPlaylist">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="card-subtitle" id="addToPlaylistFile" dir="auto"></p>
+        <div class="check-list mt-3" id="addToPlaylistList"></div>
+        <div class="playlist-create-row mt-3">
+          <input type="text" id="addToPlaylistNewName" class="text-control flex-1" placeholder="اسم القائمة (مثلاً: السيارة، الجيم)..." data-i18n-placeholder="playlist_create_placeholder" dir="auto" />
+          <button type="button" class="tool-btn highlight" id="btnAddToNewPlaylist">➕ <span data-i18n="btn_create_playlist">إنشاء</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay hidden" id="tagModalOverlay">
     <div class="modal-dialog glass-card">
       <div class="modal-header">

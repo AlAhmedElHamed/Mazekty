@@ -67,7 +67,7 @@ cp "AppIcon.icns" "${APP_DIR}/Contents/Resources/AppIcon.icns"
 
 # 4. Copy app payload
 echo "Copying application payload..."
-cp -R server.py downloader.py desktop.py platform_utils.py static requirements.txt "${APP_DIR}/Contents/Resources/app/"
+cp -R server.py downloader.py desktop.py platform_utils.py usb_sync.py static requirements.txt "${APP_DIR}/Contents/Resources/app/"
 if [ -f "config.json" ]; then
     cp "config.json" "${APP_DIR}/Contents/Resources/app/"
 fi

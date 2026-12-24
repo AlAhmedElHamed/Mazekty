@@ -15,6 +15,31 @@ let previewDataList = [];
 // --- Comprehensive Bilingual Dictionary for 20+ Features ---
 const i18n = {
   "en": {
+    "license_active": "✓ Active • {id}",
+    "license_inactive": "Not activated",
+    "btn_enter_serial": "Enter serial",
+    "license_dialog_title": "Activate Mazekty Pro",
+    "license_dialog_desc": "Paste the whole serial here.",
+    "license_needed": "This feature is part of Pro. Paste your serial to open it.",
+    "btn_activate": "Activate",
+    "license_done": "🎉 Pro is active",
+    "btn_more": "More",
+    "btn_versions": "Versions",
+    "btn_rename": "✏️ Rename",
+    "btn_delete": "🗑️ Delete",
+    "rename_desc": "Edited versions of this file and your playlists are updated too.",
+    "delete_desc": "\"{name}\" will move to the recycle bin and leave your playlists.",
+    "delete_done": "Moved to the recycle bin",
+    "player_prev": "Previous",
+    "player_next": "Next",
+    "trim_bad_range": "The end time must be after the start time.",
+    "tool_saved": "✓ Saved: {file}",
+    "tool_failed": "Something went wrong. Please try again.",
+    "merge_pick_two": "Choose two different tracks to merge.",
+    "stems_done": "✓ 4 tracks saved: vocals, music, bass and drums",
+    "identify_searching": "Searching...",
+    "identify_none": "No match found. Try renaming the file to \"Artist - Song\".",
+    "tags_saved": "✓ Saved",
     "update_available_title": "New Mazekty Pro Update Available!",
     "btn_update_now": "Update & Install Now 🚀",
     "btn_check_updates": "Check Now",
@@ -25,7 +50,7 @@ const i18n = {
     "btn_import_cookies": "Import cookies.txt",
     "auto_retry_end": "Auto-retry failed downloads at the end of queue",
     "btn_denoise_execute": "Clean & De-Noise Audio",
-    "btn_identify_execute": "Analyze & Identify Track",
+    "btn_identify_execute": "Find Song Info",
     "btn_merge_execute": "Merge & Generate DJ Mix",
     "btn_retry_failed": "Retry All Failed",
     "btn_retry_now": "Retry Now 🔄",
@@ -36,8 +61,8 @@ const i18n = {
     "denoise_desc": "Remove mic hiss, air noise and background hum to clarify vocals.",
     "denoise_hint": "💡 Ideal for voice recordings, lectures, podcasts, and noisy files.",
     "denoise_title": "Audio De-Noise & Voice Clarifier",
-    "identify_desc": "Scan unknown audio files to fetch original title, artist, album and HD artwork.",
-    "identify_title": "Track Identifier (Shazam-like)",
+    "identify_desc": "Searches by the song's name for its artist, album and year. Check the result before saving.",
+    "identify_title": "Fetch Song Info",
     "merger_desc": "Merge two tracks with seamless DJ crossfade transition.",
     "merger_title": "Audio Merger & DJ Crossfade",
     "retry_modal_title": "Change Format / Quality & Retry",
@@ -240,7 +265,7 @@ const i18n = {
     "tag_album_label": "Album:",
     "tag_year_label": "Year:",
     "tag_genre_label": "Genre:",
-    "btn_save_tags": "Save Tags to File ✓",
+    "btn_save_tags": "💾 Save to file",
     "btn_cancel": "Cancel",
     "schedule_modal_title": "Schedule Automated Download",
     "schedule_desc": "Specify in how many minutes the download should automatically begin (ideal for overnight downloads):",
@@ -325,9 +350,8 @@ const i18n = {
     "opt_theme_dark": "🌌 Dark Glass (Default)",
     "opt_theme_oled": "🖤 OLED Black (Pure Pitch Black)",
     "opt_theme_light": "☀️ Light Modern",
-    "setting_license_title": "Mazekty PRO License",
-    "setting_license_desc": "Professional features are permanently active and 100% free.",
-    "setting_license_active": "✓ Active & Lifetime Activated",
+    "setting_license_title": "Mazekty Pro",
+    "setting_license_desc": "Unlocks search, the studio, transfers and scheduled downloads. Works without internet.",
     "modal_step1": "✓ Step 1: Open iPhone Camera and scan QR code.",
     "modal_step2": "✓ Step 2: Safari opens your instant web player.",
     "modal_step3": "✓ Step 3: Tap 'Download All ZIP' to save to iOS Files app, or stream in background!",
@@ -338,6 +362,31 @@ const i18n = {
     "sound_toggle_title": "Mute / Unmute Sound Effects",
   },
   "ar": {
+    "license_active": "✓ مفعّل • {id}",
+    "license_inactive": "مش مفعّل",
+    "btn_enter_serial": "أدخل السيريال",
+    "license_dialog_title": "تفعيل مزيكتي برو",
+    "license_dialog_desc": "الصق السيريال كامل هنا.",
+    "license_needed": "الميزة دي في نسخة البرو. الصق السيريال عشان تفتحها.",
+    "btn_activate": "فعّل",
+    "license_done": "🎉 البرو اتفعّل",
+    "btn_more": "المزيد",
+    "btn_versions": "نسخ معدّلة",
+    "btn_rename": "✏️ تغيير الاسم",
+    "btn_delete": "🗑️ حذف",
+    "rename_desc": "النسخ المعدّلة من الملف وقوائم التشغيل هتتعدّل معاه.",
+    "delete_desc": "«{name}» هيروح سلة المحذوفات ويتشال من قوائم التشغيل.",
+    "delete_done": "اتنقل لسلة المحذوفات",
+    "player_prev": "السابق",
+    "player_next": "التالي",
+    "trim_bad_range": "وقت النهاية لازم يكون بعد وقت البداية.",
+    "tool_saved": "✓ اتحفظ: {file}",
+    "tool_failed": "حصلت مشكلة. جرّب تاني.",
+    "merge_pick_two": "اختار مقطعين مختلفين للدمج.",
+    "stems_done": "✓ اتحفظ 4 مسارات: الغناء والموسيقى والبيس والإيقاع",
+    "identify_searching": "بدوّر...",
+    "identify_none": "مفيش نتيجة. جرّب تغيّر اسم الملف لـ «الفنان - الأغنية».",
+    "tags_saved": "✓ اتحفظ",
     "update_available_title": "يتوفر إصدار جديد من مزيكتي!",
     "btn_update_now": "تحديث وتثبيت الآن 🚀",
     "btn_check_updates": "التحقق الآن",
@@ -348,7 +397,7 @@ const i18n = {
     "btn_import_cookies": "استيراد cookies.txt",
     "auto_retry_end": "إعادة محاولة التحميلات الفاشلة تلقائياً في نهاية الطابور",
     "btn_denoise_execute": "تنقية وإزالة الضوضاء",
-    "btn_identify_execute": "فحص التراك والتعرف عليه",
+    "btn_identify_execute": "دوّر على البيانات",
     "btn_merge_execute": "دمج وتوليد ميكس الـ DJ",
     "btn_retry_failed": "إعادة محاولة الفاشل",
     "btn_retry_now": "إعادة المحاولة الآن 🔄",
@@ -359,8 +408,8 @@ const i18n = {
     "denoise_desc": "إزالة وشيش الميكروفون وصفير الهواء والضوضاء الخلفية وتوضيح مخارج الحروف.",
     "denoise_hint": "💡 مثالي لتنقية التسجيلات الصوتية، المحاضرات، البودكاست، والملفات ذات الوشيش الخلفي.",
     "denoise_title": "منقي التشويش والضوضاء (Audio De-Noise)",
-    "identify_desc": "فحص أي أغنية مجهولة لجلب اسمها الأصلي، اسم الفنان، الألبوم، والغلاف فائق الدقة.",
-    "identify_title": "كاشف هوية التراكات المجهولة (Audio Identifier)",
+    "identify_desc": "بيدوّر باسم الأغنية على الفنان والألبوم والسنة. راجع النتيجة قبل ما تحفظها.",
+    "identify_title": "جلب بيانات الأغنية",
     "merger_desc": "دمج أغنيتين أو أكثر مع انتقال انسيابي متداخل وتلاشي صوتي لتوليد ميكس مستمر.",
     "merger_title": "دمج التراكات وميكس الانتقال (DJ Crossfade)",
     "retry_modal_title": "تعديل الصيغة والجودة وإعادة المحاولة",
@@ -563,7 +612,7 @@ const i18n = {
     "tag_album_label": "الألبوم (Album):",
     "tag_year_label": "السنة (Year):",
     "tag_genre_label": "النوع (Genre):",
-    "btn_save_tags": "حفظ التعديلات في الملف ✓",
+    "btn_save_tags": "💾 احفظ في الملف",
     "btn_cancel": "إلغاء",
     "schedule_modal_title": "جدولة التنزيل التلقائي",
     "schedule_desc": "حدد بعد كم دقيقة تريد أن يبدأ التطبيق بتحميل الروابط المكتوبة في خانة التنزيل (مفيد للتحميل الليلي وتوفير الباقة):",
@@ -648,9 +697,8 @@ const i18n = {
     "opt_theme_dark": "🌌 Dark Glass (الزجاجي الداكن الافتراضي)",
     "opt_theme_oled": "🖤 OLED Black (أسود نقي لشاشات ريتينا)",
     "opt_theme_light": "☀️ Light Modern (الفاتح العصري)",
-    "setting_license_title": "ترخيص مزيكتي برو (Mazekty PRO)",
-    "setting_license_desc": "حالة الميزات الاحترافية مفعلة بشكل دائم ومجاني 100%.",
-    "setting_license_active": "✓ مُفعل ونشط مدى الحياة",
+    "setting_license_title": "مزيكتي برو",
+    "setting_license_desc": "بيفتح البحث والاستوديو والنقل للأجهزة وجدولة التحميل. التفعيل من غير إنترنت.",
     "modal_step1": "✓ الخطوة 1: افتح كاميرا الآيفون وامسح الرمز.",
     "modal_step2": "✓ الخطوة 2: ستفتح صفحة البلاي ليست في Safari.",
     "modal_step3": "✓ الخطوة 3: اضغط 'تحميل الكل ZIP' لتنتقل الأغاني لتطبيق Files بالآيفون، أو شغّل البلاي ليست في الخلفية!",
@@ -661,9 +709,108 @@ const i18n = {
     "sound_toggle_title": "كتم / تشغيل المؤثرات",
   },
   "es": {
+    "update_available_title": "¡Nueva actualización de Mazekty Pro disponible!",
+    "btn_update_now": "Actualizar e instalar ahora 🚀",
+    "btn_check_updates": "Buscar ahora",
+    "setting_updates_title": "Actualizaciones automáticas",
+    "setting_updates_desc": "Busca y descarga versiones nuevas desde GitHub sin perder tus ajustes.",
+    "setting_cookies_title": "Cookies de YouTube (contra el bloqueo de bots)",
+    "setting_cookies_desc": "Usa cookies.txt cuando un vídeo pida iniciar sesión para confirmar que no eres un bot.",
+    "btn_import_cookies": "Importar cookies.txt",
+    "nav_videos": "Vídeos",
+    "nav_playlists": "Listas",
+    "videos_title": "Biblioteca y edición de vídeo",
+    "videos_filter_placeholder": "Buscar en los vídeos MP4 descargados...",
+    "empty_videos": "Aún no hay vídeos MP4 descargados.",
+    "btn_video_extract_audio": "Extraer audio",
+    "btn_video_compress": "Comprimir a 720p (coche/móvil)",
+    "video_trim_label": "Recortar vídeo (segundos):",
+    "btn_video_trim": "Recortar y guardar MP4",
+    "btn_sync_car_usb": "Pasar al USB del coche",
+    "playlists_list_title": "Listas de reproducción",
+    "playlist_create_placeholder": "Nombre de la lista (p. ej. Coche, Gimnasio)...",
+    "btn_create_playlist": "Crear",
+    "empty_playlists": "Crea tu primera lista para organizar, reproducir o pasar música a un USB.",
+    "select_playlist_prompt": "Elige una lista",
+    "btn_play_all": "Reproducir todo",
+    "btn_shuffle": "Aleatorio",
+    "btn_add_to_playlist": "Añadir a una lista",
+    "empty_playlist_tracks": "Elige una lista o añádele canciones y vídeos.",
+    "car_usb_title": "Sincronizar USB del coche (audio + vídeo + M3U)",
+    "car_usb_subtitle": "Detecta la memoria USB y copia tu biblioteca o tus listas, listas para la radio del coche.",
+    "btn_scan_usb": "Buscar memorias USB",
+    "car_usb_drive_label": "Memoria USB detectada:",
+    "car_usb_source_label": "Elige las listas que quieres sincronizar (cada una en su carpeta):",
+    "car_usb_mirror": "🔁 Quitar del USB lo que se quitó de la lista",
+    "btn_add_to_playlist_short": "➕ Lista",
+    "picker_title": "Añadir canciones y vídeos de la biblioteca",
+    "picker_filter_placeholder": "Buscar...",
+    "picker_select_all": "Seleccionar todo",
+    "picker_empty": "Todo lo de la biblioteca ya está en esta lista.",
+    "usb_pick_source": "Elige al menos una lista para sincronizar.",
+    "usb_pick_drive": "Conecta primero una memoria USB o elige su carpeta.",
+    "usb_checking": "Comprobando la memoria...",
+    "usb_copying": "Copiando {done} de {total} • {mb} de {total_mb} MB • {file}",
+    "usb_confirm_delete": "Se borrarán del USB {n} archivo(s) que ya no están en las listas:",
+    "usb_and_more": "...y {n} más",
+    "usb_confirm_continue": "¿Continuar?",
+    "usb_no_space": "No hay espacio en el USB: hacen falta {need} MB y hay {free} MB libres.",
+    "usb_done": "✅ USB sincronizado. Copiados {copied} ({mb} MB), renombrados {moved}, borrados {deleted}, ya estaban {skipped}.",
+    "usb_cancelled": "⏹️ Sincronización detenida. Se copiaron {copied} archivo(s); repítela para continuar.",
+    "usb_failed_files": "⚠️ No se pudieron copiar {n}: {names}",
+    "usb_missing_files": "⚠️ No están en la carpeta de descargas ({n}): {names}",
+    "usb_orphans": "ℹ️ En el USB quedan listas que ya no existen aquí: {names}",
+    "car_usb_all_library": "📚 Toda la biblioteca (audio + vídeos)",
+    "car_usb_folder_label": "Nombre de la carpeta en el USB:",
+    "car_usb_include_audio": "🎵 Incluir audio",
+    "car_usb_include_videos": "🎬 Incluir vídeos (MP4)",
+    "car_usb_create_m3u": "📜 Crear lista .m3u para el coche",
+    "car_usb_preserve_order": "🔢 Numerar los archivos para mantener el orden (01 - ...)",
+    "btn_sync_to_usb_now": "Pasar al USB ahora",
+    "video_quality_label": "Calidad de vídeo (resolución):",
+    "btn_sync_android_quick": "Pasar a Android",
+    "opt_vquality_best": "🎬 La mejor disponible (hasta 4K / 8K)",
+    "opt_vquality_2160": "💎 4K Ultra HD (2160p)",
+    "opt_vquality_1440": "✨ 2K QHD (1440p)",
+    "opt_vquality_1080": "📺 Full HD (1080p)",
+    "opt_vquality_720": "🎥 HD (720p)",
+    "opt_vquality_480": "📱 SD (480p)",
+    "opt_vquality_360": "⚡ 360p (ahorro de datos)",
+    "opt_vquality_240": "📦 240p (baja)",
+    "opt_vquality_144": "🪶 144p (mínima)",
+    "btn_play_audio": "▶️ Reproducir",
+    "btn_play_video": "🎬 Ver",
+    "btn_meta_tags": "🏷️ Datos",
+    "btn_boost_db": "🔊 +6dB",
+    "btn_sync_item": "🍎 Sincronizar",
+    "license_active": "✓ Activo • {id}",
+    "license_inactive": "Sin activar",
+    "btn_enter_serial": "Introducir serial",
+    "license_dialog_title": "Activar Mazekty Pro",
+    "license_dialog_desc": "Pega aquí el serial completo.",
+    "license_needed": "Esta función es de Pro. Pega tu serial para abrirla.",
+    "btn_activate": "Activar",
+    "license_done": "🎉 Pro está activo",
+    "btn_more": "Más",
+    "btn_versions": "Versiones",
+    "btn_rename": "✏️ Renombrar",
+    "btn_delete": "🗑️ Eliminar",
+    "rename_desc": "También se actualizan sus versiones editadas y tus listas.",
+    "delete_desc": "\"{name}\" irá a la papelera y saldrá de tus listas.",
+    "delete_done": "Movido a la papelera",
+    "player_prev": "Anterior",
+    "player_next": "Siguiente",
+    "trim_bad_range": "El final debe ser posterior al inicio.",
+    "tool_saved": "✓ Guardado: {file}",
+    "tool_failed": "Algo salió mal. Inténtalo de nuevo.",
+    "merge_pick_two": "Elige dos pistas distintas para unir.",
+    "stems_done": "✓ 4 pistas guardadas: voz, música, bajo y batería",
+    "identify_searching": "Buscando...",
+    "identify_none": "Sin resultados. Prueba a renombrar el archivo como \"Artista - Canción\".",
+    "tags_saved": "✓ Guardado",
     "auto_retry_end": "Reintentar descargas fallidas al final de la cola",
     "btn_denoise_execute": "Limpiar y Reducir Ruido",
-    "btn_identify_execute": "Identificar Canción",
+    "btn_identify_execute": "Buscar datos",
     "btn_merge_execute": "Mezclar y Crear Mix DJ",
     "btn_retry_failed": "Reintentar Fallidos",
     "btn_retry_now": "Reintentar Ahora 🔄",
@@ -674,8 +821,8 @@ const i18n = {
     "denoise_desc": "Elimina siseos y ruidos de fondo para voces claras.",
     "denoise_hint": "💡 Ideal para grabaciones de voz, podcasts y archivos con ruido.",
     "denoise_title": "Filtro Reductor de Ruido",
-    "identify_desc": "Escanea audios desconocidos para obtener título, artista, álbum y carátula.",
-    "identify_title": "Identificador de Canciones (Tipo Shazam)",
+    "identify_desc": "Busca por el nombre de la canción el artista, álbum y año. Revisa el resultado antes de guardar.",
+    "identify_title": "Obtener datos de la canción",
     "merger_desc": "Une dos canciones con suave transición crossfade.",
     "merger_title": "Mezclador de Audio y Crossfade",
     "retry_modal_title": "Cambiar Formato / Calidad y Reintentar",
@@ -828,7 +975,7 @@ const i18n = {
     "tag_album_label": "Álbum:",
     "tag_year_label": "Año:",
     "tag_genre_label": "Género:",
-    "btn_save_tags": "Guardar etiquetas ✓",
+    "btn_save_tags": "💾 Guardar en el archivo",
     "btn_cancel": "Cancelar",
     "schedule_modal_title": "Programar descarga",
     "schedule_desc": "Minutos hasta iniciar la descarga automáticamente:",
@@ -897,9 +1044,8 @@ const i18n = {
     "opt_theme_dark": "🌌 Dark Glass (Predeterminado)",
     "opt_theme_oled": "🖤 OLED Black (Negro puro)",
     "opt_theme_light": "☀️ Light Modern (Claro moderno)",
-    "setting_license_title": "Licencia Mazekty PRO",
-    "setting_license_desc": "Funciones PRO activas permanentemente y 100% gratis.",
-    "setting_license_active": "✓ Activo de por vida",
+    "setting_license_title": "Mazekty Pro",
+    "setting_license_desc": "Desbloquea la búsqueda, el estudio, las transferencias y las descargas programadas. Funciona sin internet.",
     "modal_step1": "✓ Paso 1: Abre la cámara del iPhone y escanea el código QR.",
     "modal_step2": "✓ Paso 2: Safari abrirá el reproductor web al instante.",
     "modal_step3": "✓ Paso 3: Toca 'Descargar todo en ZIP' para guardar en Archivos, o reproduce en segundo plano.",
@@ -910,9 +1056,108 @@ const i18n = {
     "sound_toggle_title": "Silenciar / Activar sonido",
   },
   "fr": {
+    "update_available_title": "Nouvelle mise à jour de Mazekty Pro disponible !",
+    "btn_update_now": "Mettre à jour maintenant 🚀",
+    "btn_check_updates": "Vérifier",
+    "setting_updates_title": "Mises à jour automatiques",
+    "setting_updates_desc": "Recherche et installe les nouvelles versions depuis GitHub en gardant vos réglages.",
+    "setting_cookies_title": "Cookies YouTube (contre le blocage anti-robot)",
+    "setting_cookies_desc": "Utilisez cookies.txt quand une vidéo demande de confirmer que vous n'êtes pas un robot.",
+    "btn_import_cookies": "Importer cookies.txt",
+    "nav_videos": "Vidéos",
+    "nav_playlists": "Playlists",
+    "videos_title": "Vidéothèque et montage",
+    "videos_filter_placeholder": "Rechercher dans les vidéos MP4 téléchargées...",
+    "empty_videos": "Aucune vidéo MP4 téléchargée pour l'instant.",
+    "btn_video_extract_audio": "Extraire l'audio",
+    "btn_video_compress": "Compresser en 720p (voiture/mobile)",
+    "video_trim_label": "Couper la vidéo (secondes) :",
+    "btn_video_trim": "Couper et enregistrer en MP4",
+    "btn_sync_car_usb": "Copier sur la clé USB voiture",
+    "playlists_list_title": "Playlists",
+    "playlist_create_placeholder": "Nom de la playlist (ex. Voiture, Sport)...",
+    "btn_create_playlist": "Créer",
+    "empty_playlists": "Créez votre première playlist pour organiser, écouter ou copier sur une clé USB.",
+    "select_playlist_prompt": "Choisissez une playlist",
+    "btn_play_all": "Tout lire",
+    "btn_shuffle": "Aléatoire",
+    "btn_add_to_playlist": "Ajouter à une playlist",
+    "empty_playlist_tracks": "Choisissez une playlist ou ajoutez-y des titres et des vidéos.",
+    "car_usb_title": "Synchroniser la clé USB voiture (audio + vidéo + M3U)",
+    "car_usb_subtitle": "Détecte la clé USB et copie votre bibliothèque ou vos playlists pour l'autoradio.",
+    "btn_scan_usb": "Rechercher les clés USB",
+    "car_usb_drive_label": "Clé USB détectée :",
+    "car_usb_source_label": "Choisissez les playlists à synchroniser (un dossier chacune) :",
+    "car_usb_mirror": "🔁 Retirer de la clé ce qui a été retiré de la playlist",
+    "btn_add_to_playlist_short": "➕ Playlist",
+    "picker_title": "Ajouter des titres et vidéos de la bibliothèque",
+    "picker_filter_placeholder": "Rechercher...",
+    "picker_select_all": "Tout sélectionner",
+    "picker_empty": "Toute la bibliothèque est déjà dans cette playlist.",
+    "usb_pick_source": "Choisissez au moins une playlist à synchroniser.",
+    "usb_pick_drive": "Branchez d'abord une clé USB ou choisissez son dossier.",
+    "usb_checking": "Vérification de la clé...",
+    "usb_copying": "Copie {done} sur {total} • {mb} sur {total_mb} Mo • {file}",
+    "usb_confirm_delete": "Cette synchronisation supprimera de la clé {n} fichier(s) absent(s) des playlists :",
+    "usb_and_more": "...et {n} de plus",
+    "usb_confirm_continue": "Continuer ?",
+    "usb_no_space": "Espace insuffisant sur la clé : {need} Mo nécessaires, {free} Mo libres.",
+    "usb_done": "✅ Clé synchronisée. Copiés {copied} ({mb} Mo), renommés {moved}, supprimés {deleted}, déjà présents {skipped}.",
+    "usb_cancelled": "⏹️ Synchronisation arrêtée. {copied} fichier(s) copié(s) ; relancez-la pour continuer.",
+    "usb_failed_files": "⚠️ Impossible de copier {n} : {names}",
+    "usb_missing_files": "⚠️ Introuvables dans le dossier de téléchargement ({n}) : {names}",
+    "usb_orphans": "ℹ️ Encore sur la clé, playlists qui n'existent plus ici : {names}",
+    "car_usb_all_library": "📚 Toute la bibliothèque (audio + vidéos)",
+    "car_usb_folder_label": "Nom du dossier sur la clé :",
+    "car_usb_include_audio": "🎵 Inclure l'audio",
+    "car_usb_include_videos": "🎬 Inclure les vidéos (MP4)",
+    "car_usb_create_m3u": "📜 Créer une playlist .m3u pour la voiture",
+    "car_usb_preserve_order": "🔢 Numéroter les fichiers pour garder l'ordre (01 - ...)",
+    "btn_sync_to_usb_now": "Copier sur la clé maintenant",
+    "video_quality_label": "Qualité vidéo (résolution) :",
+    "btn_sync_android_quick": "Copier sur Android",
+    "opt_vquality_best": "🎬 Meilleure disponible (jusqu'à 4K / 8K)",
+    "opt_vquality_2160": "💎 4K Ultra HD (2160p)",
+    "opt_vquality_1440": "✨ 2K QHD (1440p)",
+    "opt_vquality_1080": "📺 Full HD (1080p)",
+    "opt_vquality_720": "🎥 HD (720p)",
+    "opt_vquality_480": "📱 SD (480p)",
+    "opt_vquality_360": "⚡ 360p (économie de données)",
+    "opt_vquality_240": "📦 240p (basse)",
+    "opt_vquality_144": "🪶 144p (minimale)",
+    "btn_play_audio": "▶️ Lire",
+    "btn_play_video": "🎬 Regarder",
+    "btn_meta_tags": "🏷️ Infos",
+    "btn_boost_db": "🔊 +6dB",
+    "btn_sync_item": "🍎 Synchroniser",
+    "license_active": "✓ Actif • {id}",
+    "license_inactive": "Non activé",
+    "btn_enter_serial": "Saisir le numéro de série",
+    "license_dialog_title": "Activer Mazekty Pro",
+    "license_dialog_desc": "Collez ici le numéro de série complet.",
+    "license_needed": "Cette fonction fait partie de Pro. Collez votre numéro de série pour l'ouvrir.",
+    "btn_activate": "Activer",
+    "license_done": "🎉 Pro est actif",
+    "btn_more": "Plus",
+    "btn_versions": "Versions",
+    "btn_rename": "✏️ Renommer",
+    "btn_delete": "🗑️ Supprimer",
+    "rename_desc": "Ses versions modifiées et vos playlists sont aussi mises à jour.",
+    "delete_desc": "« {name} » ira à la corbeille et sera retiré de vos playlists.",
+    "delete_done": "Déplacé dans la corbeille",
+    "player_prev": "Précédent",
+    "player_next": "Suivant",
+    "trim_bad_range": "La fin doit être après le début.",
+    "tool_saved": "✓ Enregistré : {file}",
+    "tool_failed": "Une erreur est survenue. Réessayez.",
+    "merge_pick_two": "Choisissez deux titres différents à fusionner.",
+    "stems_done": "✓ 4 pistes enregistrées : voix, musique, basse et batterie",
+    "identify_searching": "Recherche...",
+    "identify_none": "Aucun résultat. Essayez de renommer le fichier « Artiste - Titre ».",
+    "tags_saved": "✓ Enregistré",
     "auto_retry_end": "Réessayer les échecs à la fin de la file d'attente",
     "btn_denoise_execute": "Nettoyer et Débruiter",
-    "btn_identify_execute": "Identifier le Morceau",
+    "btn_identify_execute": "Chercher les infos",
     "btn_merge_execute": "Fusionner et Mixer (DJ)",
     "btn_retry_failed": "Réessayer Tous les Échecs",
     "btn_retry_now": "Réessayer Maintenant 🔄",
@@ -923,8 +1168,8 @@ const i18n = {
     "denoise_desc": "Supprime les souffles et bruits de fond pour des voix nettes.",
     "denoise_hint": "💡 Idéal pour voix, cours, podcasts et fichiers bruités.",
     "denoise_title": "Suppresseur de Bruit Audio",
-    "identify_desc": "Identifie un titre pour obtenir artiste, album et pochette HD.",
-    "identify_title": "Identificateur de Titres (Style Shazam)",
+    "identify_desc": "Cherche l'artiste, l'album et l'année d'après le nom du titre. Vérifiez avant d'enregistrer.",
+    "identify_title": "Récupérer les infos du titre",
     "merger_desc": "Fusionne deux pistes audio avec fondu enchaîné harmonieux.",
     "merger_title": "Fusion Audio et Fondu Enchaîné",
     "retry_modal_title": "Modifier Format / Qualité et Réessayer",
@@ -1077,7 +1322,7 @@ const i18n = {
     "tag_album_label": "Album :",
     "tag_year_label": "Année :",
     "tag_genre_label": "Genre :",
-    "btn_save_tags": "Enregistrer les balises ✓",
+    "btn_save_tags": "💾 Enregistrer dans le fichier",
     "btn_cancel": "Annuler",
     "schedule_modal_title": "Programmer le téléchargement",
     "schedule_desc": "Délai en minutes avant le démarrage automatique :",
@@ -1146,9 +1391,8 @@ const i18n = {
     "opt_theme_dark": "🌌 Dark Glass (Par défaut)",
     "opt_theme_oled": "🖤 OLED Black (Noir profond)",
     "opt_theme_light": "☀️ Light Modern (Clair moderne)",
-    "setting_license_title": "Licence Mazekty PRO",
-    "setting_license_desc": "Fonctionnalités PRO actives en permanence et 100% gratuites.",
-    "setting_license_active": "✓ Actif et débloqué à vie",
+    "setting_license_title": "Mazekty Pro",
+    "setting_license_desc": "Débloque la recherche, le studio, les transferts et les téléchargements programmés. Fonctionne sans internet.",
     "modal_step1": "✓ Étape 1: Ouvrez l'appareil photo iPhone et scannez le QR code.",
     "modal_step2": "✓ Étape 2: Safari ouvre immédiatement votre lecteur web.",
     "modal_step3": "✓ Étape 3: Touchez 'Télécharger tout en ZIP' pour l'app Fichiers ou écoutez en arrière-plan!",
@@ -1159,9 +1403,108 @@ const i18n = {
     "sound_toggle_title": "Activer / Couper le son",
   },
   "de": {
+    "update_available_title": "Neues Mazekty Pro Update verfügbar!",
+    "btn_update_now": "Jetzt aktualisieren 🚀",
+    "btn_check_updates": "Jetzt prüfen",
+    "setting_updates_title": "Automatische Updates",
+    "setting_updates_desc": "Sucht neue Versionen auf GitHub und behält deine Einstellungen.",
+    "setting_cookies_title": "YouTube-Cookies (gegen die Bot-Sperre)",
+    "setting_cookies_desc": "Nutze cookies.txt, wenn ein Video eine Anmeldung zur Bot-Prüfung verlangt.",
+    "btn_import_cookies": "cookies.txt importieren",
+    "nav_videos": "Videos",
+    "nav_playlists": "Playlists",
+    "videos_title": "Videobibliothek und Bearbeitung",
+    "videos_filter_placeholder": "Heruntergeladene MP4-Videos durchsuchen...",
+    "empty_videos": "Noch keine MP4-Videos heruntergeladen.",
+    "btn_video_extract_audio": "Audio extrahieren",
+    "btn_video_compress": "Auf 720p verkleinern (Auto/Handy)",
+    "video_trim_label": "Video zuschneiden (Sekunden):",
+    "btn_video_trim": "Zuschneiden und MP4 speichern",
+    "btn_sync_car_usb": "Auf den Auto-USB-Stick",
+    "playlists_list_title": "Playlists",
+    "playlist_create_placeholder": "Name der Playlist (z. B. Auto, Sport)...",
+    "btn_create_playlist": "Erstellen",
+    "empty_playlists": "Erstelle deine erste Playlist zum Ordnen, Abspielen oder Kopieren auf USB.",
+    "select_playlist_prompt": "Playlist auswählen",
+    "btn_play_all": "Alle abspielen",
+    "btn_shuffle": "Zufällig",
+    "btn_add_to_playlist": "Zur Playlist hinzufügen",
+    "empty_playlist_tracks": "Wähle eine Playlist oder füge Songs und Videos hinzu.",
+    "car_usb_title": "Auto-USB-Stick synchronisieren (Audio + Video + M3U)",
+    "car_usb_subtitle": "Erkennt den USB-Stick und kopiert Bibliothek oder Playlists passend fürs Autoradio.",
+    "btn_scan_usb": "USB-Sticks suchen",
+    "car_usb_drive_label": "Erkannter USB-Stick:",
+    "car_usb_source_label": "Playlists zum Synchronisieren wählen (jede bekommt einen Ordner):",
+    "car_usb_mirror": "🔁 Vom Stick löschen, was aus der Playlist entfernt wurde",
+    "btn_add_to_playlist_short": "➕ Playlist",
+    "picker_title": "Songs und Videos aus der Bibliothek hinzufügen",
+    "picker_filter_placeholder": "Suchen...",
+    "picker_select_all": "Alle auswählen",
+    "picker_empty": "Alles aus der Bibliothek ist schon in dieser Playlist.",
+    "usb_pick_source": "Wähle mindestens eine Playlist aus.",
+    "usb_pick_drive": "Schließe zuerst einen USB-Stick an oder wähle seinen Ordner.",
+    "usb_checking": "Stick wird geprüft...",
+    "usb_copying": "Kopiere {done} von {total} • {mb} von {total_mb} MB • {file}",
+    "usb_confirm_delete": "Diese Synchronisierung löscht {n} Datei(en) vom Stick, die nicht mehr in den Playlists sind:",
+    "usb_and_more": "...und {n} weitere",
+    "usb_confirm_continue": "Fortfahren?",
+    "usb_no_space": "Zu wenig Platz auf dem Stick: {need} MB nötig, {free} MB frei.",
+    "usb_done": "✅ Stick synchronisiert. Kopiert {copied} ({mb} MB), umbenannt {moved}, gelöscht {deleted}, schon da {skipped}.",
+    "usb_cancelled": "⏹️ Synchronisierung gestoppt. {copied} Datei(en) kopiert; zum Fortsetzen erneut starten.",
+    "usb_failed_files": "⚠️ {n} nicht kopiert: {names}",
+    "usb_missing_files": "⚠️ Nicht im Download-Ordner ({n}): {names}",
+    "usb_orphans": "ℹ️ Noch auf dem Stick, aber hier gelöschte Playlists: {names}",
+    "car_usb_all_library": "📚 Ganze Bibliothek (Audio + Videos)",
+    "car_usb_folder_label": "Ordnername auf dem Stick:",
+    "car_usb_include_audio": "🎵 Audiodateien einschließen",
+    "car_usb_include_videos": "🎬 Videos einschließen (MP4)",
+    "car_usb_create_m3u": "📜 .m3u-Playlist fürs Auto erstellen",
+    "car_usb_preserve_order": "🔢 Dateien nummerieren, um die Reihenfolge zu halten (01 - ...)",
+    "btn_sync_to_usb_now": "Jetzt auf den Stick übertragen",
+    "video_quality_label": "Videoqualität (Auflösung):",
+    "btn_sync_android_quick": "Auf Android übertragen",
+    "opt_vquality_best": "🎬 Beste verfügbare (bis 4K / 8K)",
+    "opt_vquality_2160": "💎 4K Ultra HD (2160p)",
+    "opt_vquality_1440": "✨ 2K QHD (1440p)",
+    "opt_vquality_1080": "📺 Full HD (1080p)",
+    "opt_vquality_720": "🎥 HD (720p)",
+    "opt_vquality_480": "📱 SD (480p)",
+    "opt_vquality_360": "⚡ 360p (Daten sparen)",
+    "opt_vquality_240": "📦 240p (niedrig)",
+    "opt_vquality_144": "🪶 144p (Minimum)",
+    "btn_play_audio": "▶️ Abspielen",
+    "btn_play_video": "🎬 Ansehen",
+    "btn_meta_tags": "🏷️ Tags",
+    "btn_boost_db": "🔊 +6dB",
+    "btn_sync_item": "🍎 Synchronisieren",
+    "license_active": "✓ Aktiv • {id}",
+    "license_inactive": "Nicht aktiviert",
+    "btn_enter_serial": "Seriennummer eingeben",
+    "license_dialog_title": "Mazekty Pro aktivieren",
+    "license_dialog_desc": "Füge hier die ganze Seriennummer ein.",
+    "license_needed": "Diese Funktion gehört zu Pro. Füge deine Seriennummer ein, um sie zu öffnen.",
+    "btn_activate": "Aktivieren",
+    "license_done": "🎉 Pro ist aktiv",
+    "btn_more": "Mehr",
+    "btn_versions": "Versionen",
+    "btn_rename": "✏️ Umbenennen",
+    "btn_delete": "🗑️ Löschen",
+    "rename_desc": "Bearbeitete Versionen und deine Playlists werden mit angepasst.",
+    "delete_desc": "„{name}“ kommt in den Papierkorb und wird aus deinen Playlists entfernt.",
+    "delete_done": "In den Papierkorb verschoben",
+    "player_prev": "Zurück",
+    "player_next": "Weiter",
+    "trim_bad_range": "Das Ende muss nach dem Anfang liegen.",
+    "tool_saved": "✓ Gespeichert: {file}",
+    "tool_failed": "Etwas ist schiefgelaufen. Bitte erneut versuchen.",
+    "merge_pick_two": "Wähle zwei verschiedene Titel.",
+    "stems_done": "✓ 4 Spuren gespeichert: Gesang, Musik, Bass und Schlagzeug",
+    "identify_searching": "Suche läuft...",
+    "identify_none": "Kein Treffer. Benenne die Datei in „Künstler - Song“ um.",
+    "tags_saved": "✓ Gespeichert",
     "auto_retry_end": "Fehlgeschlagene Downloads am Ende der Warteschlange wiederholen",
     "btn_denoise_execute": "Audio Entrauschen",
-    "btn_identify_execute": "Titel Erkennen",
+    "btn_identify_execute": "Infos suchen",
     "btn_merge_execute": "Zusammenfügen & DJ-Mix",
     "btn_retry_failed": "Fehlgeschlagene Wiederholen",
     "btn_retry_now": "Jetzt Wiederholen 🔄",
@@ -1172,8 +1515,8 @@ const i18n = {
     "denoise_desc": "Entfernt Hintergrundrauschen und Zischen für klare Stimmen.",
     "denoise_hint": "💡 Ideal für Sprachaufnahmen, Podcasts und verrauschte Dateien.",
     "denoise_title": "Audio-Entrauschung & Stimmfilter",
-    "identify_desc": "Scannt unbekannte Songs für Titel, Künstler, Album und HD-Cover.",
-    "identify_title": "Song-Erkennung (Shazam-Stil)",
+    "identify_desc": "Sucht über den Songnamen nach Künstler, Album und Jahr. Prüfe das Ergebnis vor dem Speichern.",
+    "identify_title": "Song-Infos abrufen",
     "merger_desc": "Verbindet zwei Tracks mit fließender Überblendung.",
     "merger_title": "Audio-Zusammenführung & DJ-Crossfade",
     "retry_modal_title": "Format / Qualität Ändern & Wiederholen",
@@ -1326,7 +1669,7 @@ const i18n = {
     "tag_album_label": "Album:",
     "tag_year_label": "Jahr:",
     "tag_genre_label": "Genre:",
-    "btn_save_tags": "Tags speichern ✓",
+    "btn_save_tags": "💾 In Datei speichern",
     "btn_cancel": "Abbrechen",
     "schedule_modal_title": "Download planen",
     "schedule_desc": "Zeit in Minuten bis zum automatischen Start:",
@@ -1395,9 +1738,8 @@ const i18n = {
     "opt_theme_dark": "🌌 Dark Glass (Standard)",
     "opt_theme_oled": "🖤 OLED Black (Reines Schwarz)",
     "opt_theme_light": "☀️ Light Modern (Hell & Modern)",
-    "setting_license_title": "Mazekty PRO Lizenz",
-    "setting_license_desc": "Alle PRO-Funktionen sind dauerhaft aktiv und 100% kostenlos.",
-    "setting_license_active": "✓ Lebenslang aktiviert",
+    "setting_license_title": "Mazekty Pro",
+    "setting_license_desc": "Schaltet Suche, Studio, Übertragung und geplante Downloads frei. Funktioniert ohne Internet.",
     "modal_step1": "✓ Schritt 1: iPhone-Kamera öffnen und QR-Code scannen.",
     "modal_step2": "✓ Schritt 2: Safari öffnet sofort Ihren Web-Player.",
     "modal_step3": "✓ Schritt 3: 'Alle als ZIP herunterladen' tippen für Dateien-App oder im Hintergrund hören!",
@@ -1408,9 +1750,108 @@ const i18n = {
     "sound_toggle_title": "Soundeffekte ein/aus",
   },
   "tr": {
+    "update_available_title": "Yeni Mazekty Pro güncellemesi var!",
+    "btn_update_now": "Şimdi güncelle ve kur 🚀",
+    "btn_check_updates": "Şimdi denetle",
+    "setting_updates_title": "Otomatik güncellemeler",
+    "setting_updates_desc": "GitHub'daki yeni sürümleri denetler ve ayarlarınızı korur.",
+    "setting_cookies_title": "YouTube çerezleri (bot engeline karşı)",
+    "setting_cookies_desc": "Bir video bot olmadığınızı doğrulamanızı isterse cookies.txt kullanın.",
+    "btn_import_cookies": "cookies.txt içe aktar",
+    "nav_videos": "Videolar",
+    "nav_playlists": "Çalma listeleri",
+    "videos_title": "Video kitaplığı ve düzenleme",
+    "videos_filter_placeholder": "İndirilen MP4 videolarda ara...",
+    "empty_videos": "Henüz indirilmiş MP4 video yok.",
+    "btn_video_extract_audio": "Sesi çıkar",
+    "btn_video_compress": "720p'ye sıkıştır (araç/mobil)",
+    "video_trim_label": "Videoyu kırp (saniye):",
+    "btn_video_trim": "Kırp ve MP4 kaydet",
+    "btn_sync_car_usb": "Araç USB'sine aktar",
+    "playlists_list_title": "Çalma listeleri",
+    "playlist_create_placeholder": "Liste adı (örn. Araba, Spor)...",
+    "btn_create_playlist": "Oluştur",
+    "empty_playlists": "Düzenlemek, çalmak veya USB'ye aktarmak için ilk listenizi oluşturun.",
+    "select_playlist_prompt": "Bir liste seçin",
+    "btn_play_all": "Tümünü çal",
+    "btn_shuffle": "Karıştır",
+    "btn_add_to_playlist": "Listeye ekle",
+    "empty_playlist_tracks": "Bir liste seçin veya şarkı ve video ekleyin.",
+    "car_usb_title": "Araç USB eşitleme (ses + video + M3U)",
+    "car_usb_subtitle": "USB belleği algılar, kitaplığı veya listeleri araç teybine hazır kopyalar.",
+    "btn_scan_usb": "USB bellekleri tara",
+    "car_usb_drive_label": "Algılanan USB bellek:",
+    "car_usb_source_label": "Eşitlenecek listeleri seçin (her biri kendi klasöründe):",
+    "car_usb_mirror": "🔁 Listeden çıkarılanları USB'den de kaldır",
+    "btn_add_to_playlist_short": "➕ Liste",
+    "picker_title": "Kitaplıktan şarkı ve video ekle",
+    "picker_filter_placeholder": "Ara...",
+    "picker_select_all": "Tümünü seç",
+    "picker_empty": "Kitaplıktaki her şey zaten bu listede.",
+    "usb_pick_source": "Eşitlemek için en az bir liste seçin.",
+    "usb_pick_drive": "Önce bir USB bellek takın veya klasörünü seçin.",
+    "usb_checking": "Bellek denetleniyor...",
+    "usb_copying": "Kopyalanıyor {done}/{total} • {mb}/{total_mb} MB • {file}",
+    "usb_confirm_delete": "Bu eşitleme, artık listelerde olmayan {n} dosyayı USB'den silecek:",
+    "usb_and_more": "...ve {n} tane daha",
+    "usb_confirm_continue": "Devam edilsin mi?",
+    "usb_no_space": "USB'de yer yok: {need} MB gerekli, {free} MB boş.",
+    "usb_done": "✅ USB eşitlendi. Kopyalanan {copied} ({mb} MB), adı değişen {moved}, silinen {deleted}, zaten olan {skipped}.",
+    "usb_cancelled": "⏹️ Eşitleme durduruldu. {copied} dosya kopyalandı; devam etmek için yeniden başlatın.",
+    "usb_failed_files": "⚠️ {n} dosya kopyalanamadı: {names}",
+    "usb_missing_files": "⚠️ İndirme klasöründe bulunamadı ({n}): {names}",
+    "usb_orphans": "ℹ️ USB'de kalan, burada artık olmayan listeler: {names}",
+    "car_usb_all_library": "📚 Tüm kitaplık (ses + video)",
+    "car_usb_folder_label": "USB'deki klasör adı:",
+    "car_usb_include_audio": "🎵 Ses dosyalarını ekle",
+    "car_usb_include_videos": "🎬 Videoları ekle (MP4)",
+    "car_usb_create_m3u": "📜 Araç için .m3u listesi oluştur",
+    "car_usb_preserve_order": "🔢 Sırayı korumak için dosyaları numarala (01 - ...)",
+    "btn_sync_to_usb_now": "Şimdi USB'ye aktar",
+    "video_quality_label": "Video kalitesi (çözünürlük):",
+    "btn_sync_android_quick": "Android'e aktar",
+    "opt_vquality_best": "🎬 En iyi (4K / 8K'ya kadar)",
+    "opt_vquality_2160": "💎 4K Ultra HD (2160p)",
+    "opt_vquality_1440": "✨ 2K QHD (1440p)",
+    "opt_vquality_1080": "📺 Full HD (1080p)",
+    "opt_vquality_720": "🎥 HD (720p)",
+    "opt_vquality_480": "📱 SD (480p)",
+    "opt_vquality_360": "⚡ 360p (veri tasarrufu)",
+    "opt_vquality_240": "📦 240p (düşük)",
+    "opt_vquality_144": "🪶 144p (en düşük)",
+    "btn_play_audio": "▶️ Çal",
+    "btn_play_video": "🎬 İzle",
+    "btn_meta_tags": "🏷️ Etiketler",
+    "btn_boost_db": "🔊 +6dB",
+    "btn_sync_item": "🍎 Eşitle",
+    "license_active": "✓ Etkin • {id}",
+    "license_inactive": "Etkin değil",
+    "btn_enter_serial": "Seri numarası gir",
+    "license_dialog_title": "Mazekty Pro'yu etkinleştir",
+    "license_dialog_desc": "Seri numarasının tamamını buraya yapıştırın.",
+    "license_needed": "Bu özellik Pro'ya dahil. Açmak için seri numaranızı yapıştırın.",
+    "btn_activate": "Etkinleştir",
+    "license_done": "🎉 Pro etkin",
+    "btn_more": "Daha fazla",
+    "btn_versions": "Sürümler",
+    "btn_rename": "✏️ Adını değiştir",
+    "btn_delete": "🗑️ Sil",
+    "rename_desc": "Düzenlenmiş sürümleri ve listeleriniz de güncellenir.",
+    "delete_desc": "\"{name}\" geri dönüşüm kutusuna taşınacak ve listelerinizden çıkarılacak.",
+    "delete_done": "Geri dönüşüm kutusuna taşındı",
+    "player_prev": "Önceki",
+    "player_next": "Sonraki",
+    "trim_bad_range": "Bitiş, başlangıçtan sonra olmalı.",
+    "tool_saved": "✓ Kaydedildi: {file}",
+    "tool_failed": "Bir sorun oluştu. Yeniden deneyin.",
+    "merge_pick_two": "Birleştirmek için iki farklı parça seçin.",
+    "stems_done": "✓ 4 parça kaydedildi: vokal, müzik, bas ve davul",
+    "identify_searching": "Aranıyor...",
+    "identify_none": "Sonuç yok. Dosyayı \"Sanatçı - Şarkı\" olarak adlandırmayı deneyin.",
+    "tags_saved": "✓ Kaydedildi",
     "auto_retry_end": "Kuyruk sonunda başarısız indirmeleri otomatik tekrar dene",
     "btn_denoise_execute": "Gürültüyü Temizle",
-    "btn_identify_execute": "Parçayı Tanı",
+    "btn_identify_execute": "Bilgileri bul",
     "btn_merge_execute": "Birleştir ve DJ Miksi Oluştur",
     "btn_retry_failed": "Başarısızları Tekrar Dene",
     "btn_retry_now": "Şimdi Tekrar Dene 🔄",
@@ -1421,8 +1862,8 @@ const i18n = {
     "denoise_desc": "Mikrofon cızırtısını ve arka plan gürültüsünü temizler.",
     "denoise_hint": "💡 Ses kayıtları, podcastler ve gürültülü dosyalar için idealdir.",
     "denoise_title": "Ses Gürültü Giderici (De-Noise)",
-    "identify_desc": "Bilinmeyen parçayı tarar; başlık, sanatçı, albüm ve HD kapak getirir.",
-    "identify_title": "Parça Tanımlayıcı (Shazam Benzeri)",
+    "identify_desc": "Şarkının adına göre sanatçı, albüm ve yılı arar. Kaydetmeden önce sonucu kontrol edin.",
+    "identify_title": "Şarkı bilgilerini getir",
     "merger_desc": "İki parçayı akıcı DJ geçişi ile birbirine bağlar.",
     "merger_title": "Ses Birleştirici ve DJ Crossfade",
     "retry_modal_title": "Formatı / Kaliteyi Değiştir ve Tekrar Dene",
@@ -1575,8 +2016,8 @@ const i18n = {
     "tag_album_label": "Albüm:",
     "tag_year_label": "Yıl:",
     "tag_genre_label": "Tür:",
-    "btn_save_tags": "Etiketleri Kaydet ✓",
-    "btn_cancel": "İptal",
+    "btn_save_tags": "💾 Dosyaya kaydet",
+    "btn_cancel": "Vazgeç",
     "schedule_modal_title": "Otomatik İndirme Zamanla",
     "schedule_desc": "İndirmenin kaç dakika sonra başlayacağını belirtin:",
     "schedule_delay_label": "Başlama süresi (Dakika):",
@@ -1644,9 +2085,8 @@ const i18n = {
     "opt_theme_dark": "🌌 Dark Glass (Varsayılan)",
     "opt_theme_oled": "🖤 OLED Black (Tam Siyah)",
     "opt_theme_light": "☀️ Light Modern (Açık Tema)",
-    "setting_license_title": "Mazekty PRO Lisansı",
-    "setting_license_desc": "Profesyonel özellikler kalıcı olarak aktif ve %100 ücretsizdir.",
-    "setting_license_active": "✓ Ömür Boyu Aktif",
+    "setting_license_title": "Mazekty Pro",
+    "setting_license_desc": "Arama, stüdyo, aktarım ve zamanlanmış indirmeleri açar. İnternetsiz çalışır.",
     "modal_step1": "✓ Adım 1: iPhone kamerasını açın ve QR kodunu tarayın.",
     "modal_step2": "✓ Adım 2: Safari web oynatıcınızı anında açacaktır.",
     "modal_step3": "✓ Adım 3: 'Tümünü ZIP İndir'e basarak Dosyalar uygulamasına kaydedin veya arka planda çalın!",
@@ -1657,9 +2097,108 @@ const i18n = {
     "sound_toggle_title": "Ses Efektlerini Aç / Kapat",
   },
   "pt": {
+    "update_available_title": "Nova atualização do Mazekty Pro disponível!",
+    "btn_update_now": "Atualizar e instalar agora 🚀",
+    "btn_check_updates": "Verificar agora",
+    "setting_updates_title": "Atualizações automáticas",
+    "setting_updates_desc": "Procura novas versões no GitHub e mantém as suas configurações.",
+    "setting_cookies_title": "Cookies do YouTube (contra o bloqueio de bots)",
+    "setting_cookies_desc": "Use cookies.txt quando um vídeo pedir login para confirmar que você não é um bot.",
+    "btn_import_cookies": "Importar cookies.txt",
+    "nav_videos": "Vídeos",
+    "nav_playlists": "Playlists",
+    "videos_title": "Biblioteca e edição de vídeo",
+    "videos_filter_placeholder": "Pesquisar nos vídeos MP4 baixados...",
+    "empty_videos": "Nenhum vídeo MP4 baixado ainda.",
+    "btn_video_extract_audio": "Extrair áudio",
+    "btn_video_compress": "Comprimir para 720p (carro/celular)",
+    "video_trim_label": "Cortar vídeo (segundos):",
+    "btn_video_trim": "Cortar e salvar MP4",
+    "btn_sync_car_usb": "Enviar para o USB do carro",
+    "playlists_list_title": "Playlists",
+    "playlist_create_placeholder": "Nome da playlist (ex.: Carro, Academia)...",
+    "btn_create_playlist": "Criar",
+    "empty_playlists": "Crie a sua primeira playlist para organizar, tocar ou enviar para um USB.",
+    "select_playlist_prompt": "Escolha uma playlist",
+    "btn_play_all": "Tocar tudo",
+    "btn_shuffle": "Aleatório",
+    "btn_add_to_playlist": "Adicionar à playlist",
+    "empty_playlist_tracks": "Escolha uma playlist ou adicione músicas e vídeos.",
+    "car_usb_title": "Sincronizar USB do carro (áudio + vídeo + M3U)",
+    "car_usb_subtitle": "Detecta o pendrive e copia a biblioteca ou as playlists prontas para o som do carro.",
+    "btn_scan_usb": "Procurar pendrives",
+    "car_usb_drive_label": "Pendrive detectado:",
+    "car_usb_source_label": "Escolha as playlists para sincronizar (cada uma na sua pasta):",
+    "car_usb_mirror": "🔁 Remover do USB o que saiu da playlist",
+    "btn_add_to_playlist_short": "➕ Playlist",
+    "picker_title": "Adicionar músicas e vídeos da biblioteca",
+    "picker_filter_placeholder": "Pesquisar...",
+    "picker_select_all": "Selecionar tudo",
+    "picker_empty": "Tudo da biblioteca já está nesta playlist.",
+    "usb_pick_source": "Escolha pelo menos uma playlist para sincronizar.",
+    "usb_pick_drive": "Conecte primeiro um pendrive ou escolha a pasta dele.",
+    "usb_checking": "Verificando o pendrive...",
+    "usb_copying": "Copiando {done} de {total} • {mb} de {total_mb} MB • {file}",
+    "usb_confirm_delete": "Esta sincronização apagará do USB {n} arquivo(s) que não estão mais nas playlists:",
+    "usb_and_more": "...e mais {n}",
+    "usb_confirm_continue": "Continuar?",
+    "usb_no_space": "Espaço insuficiente no USB: são necessários {need} MB e há {free} MB livres.",
+    "usb_done": "✅ USB sincronizado. Copiados {copied} ({mb} MB), renomeados {moved}, apagados {deleted}, já existentes {skipped}.",
+    "usb_cancelled": "⏹️ Sincronização interrompida. {copied} arquivo(s) copiado(s); execute de novo para continuar.",
+    "usb_failed_files": "⚠️ Não foi possível copiar {n}: {names}",
+    "usb_missing_files": "⚠️ Não encontrados na pasta de downloads ({n}): {names}",
+    "usb_orphans": "ℹ️ Ainda no USB, de playlists que não existem mais aqui: {names}",
+    "car_usb_all_library": "📚 Biblioteca inteira (áudio + vídeos)",
+    "car_usb_folder_label": "Nome da pasta no USB:",
+    "car_usb_include_audio": "🎵 Incluir áudio",
+    "car_usb_include_videos": "🎬 Incluir vídeos (MP4)",
+    "car_usb_create_m3u": "📜 Criar playlist .m3u para o carro",
+    "car_usb_preserve_order": "🔢 Numerar os arquivos para manter a ordem (01 - ...)",
+    "btn_sync_to_usb_now": "Enviar para o USB agora",
+    "video_quality_label": "Qualidade do vídeo (resolução):",
+    "btn_sync_android_quick": "Enviar para o Android",
+    "opt_vquality_best": "🎬 Melhor disponível (até 4K / 8K)",
+    "opt_vquality_2160": "💎 4K Ultra HD (2160p)",
+    "opt_vquality_1440": "✨ 2K QHD (1440p)",
+    "opt_vquality_1080": "📺 Full HD (1080p)",
+    "opt_vquality_720": "🎥 HD (720p)",
+    "opt_vquality_480": "📱 SD (480p)",
+    "opt_vquality_360": "⚡ 360p (economia de dados)",
+    "opt_vquality_240": "📦 240p (baixa)",
+    "opt_vquality_144": "🪶 144p (mínima)",
+    "btn_play_audio": "▶️ Tocar",
+    "btn_play_video": "🎬 Assistir",
+    "btn_meta_tags": "🏷️ Dados",
+    "btn_boost_db": "🔊 +6dB",
+    "btn_sync_item": "🍎 Sincronizar",
+    "license_active": "✓ Ativo • {id}",
+    "license_inactive": "Não ativado",
+    "btn_enter_serial": "Inserir serial",
+    "license_dialog_title": "Ativar Mazekty Pro",
+    "license_dialog_desc": "Cole aqui o serial completo.",
+    "license_needed": "Este recurso é do Pro. Cole o seu serial para abrir.",
+    "btn_activate": "Ativar",
+    "license_done": "🎉 Pro está ativo",
+    "btn_more": "Mais",
+    "btn_versions": "Versões",
+    "btn_rename": "✏️ Renomear",
+    "btn_delete": "🗑️ Excluir",
+    "rename_desc": "As versões editadas e as suas playlists também são atualizadas.",
+    "delete_desc": "\"{name}\" irá para a lixeira e sairá das suas playlists.",
+    "delete_done": "Movido para a lixeira",
+    "player_prev": "Anterior",
+    "player_next": "Próxima",
+    "trim_bad_range": "O fim deve ser depois do início.",
+    "tool_saved": "✓ Salvo: {file}",
+    "tool_failed": "Algo deu errado. Tente novamente.",
+    "merge_pick_two": "Escolha duas faixas diferentes para juntar.",
+    "stems_done": "✓ 4 faixas salvas: voz, música, baixo e bateria",
+    "identify_searching": "Buscando...",
+    "identify_none": "Nenhum resultado. Tente renomear o arquivo para \"Artista - Música\".",
+    "tags_saved": "✓ Salvo",
     "auto_retry_end": "Tentar novamente downloads com falha no fim da fila",
     "btn_denoise_execute": "Limpar Ruído do Áudio",
-    "btn_identify_execute": "Identificar Faixa",
+    "btn_identify_execute": "Buscar dados",
     "btn_merge_execute": "Mesclar e Criar Mix DJ",
     "btn_retry_failed": "Repetir Falhas",
     "btn_retry_now": "Tentar Novamente 🔄",
@@ -1670,8 +2209,8 @@ const i18n = {
     "denoise_desc": "Remove chiados e ruídos de fundo para vozes nítidas.",
     "denoise_hint": "💡 Ideal para gravações de voz, podcasts e arquivos com ruído.",
     "denoise_title": "Redutor de Ruído e Clarificador de Voz",
-    "identify_desc": "Analisa áudios para obter título, artista, álbum e capa HD.",
-    "identify_title": "Identificador de Faixas (Estilo Shazam)",
+    "identify_desc": "Procura pelo nome da música o artista, o álbum e o ano. Confira antes de salvar.",
+    "identify_title": "Buscar dados da música",
     "merger_desc": "Mescla duas músicas com transição suave crossfade.",
     "merger_title": "Mesclador de Áudio e DJ Crossfade",
     "retry_modal_title": "Alterar Formato / Qualidade e Repetir",
@@ -1824,7 +2363,7 @@ const i18n = {
     "tag_album_label": "Álbum:",
     "tag_year_label": "Ano:",
     "tag_genre_label": "Gênero:",
-    "btn_save_tags": "Salvar tags ✓",
+    "btn_save_tags": "💾 Salvar no arquivo",
     "btn_cancel": "Cancelar",
     "schedule_modal_title": "Agendar download",
     "schedule_desc": "Minutos até iniciar o download automaticamente:",
@@ -1893,9 +2432,8 @@ const i18n = {
     "opt_theme_dark": "🌌 Dark Glass (Padrão)",
     "opt_theme_oled": "🖤 OLED Black (Preto Puro)",
     "opt_theme_light": "☀️ Light Modern (Claro Moderno)",
-    "setting_license_title": "Licença Mazekty PRO",
-    "setting_license_desc": "Recursos profissionais permanentemente ativos e 100% gratuitos.",
-    "setting_license_active": "✓ Ativo Vitalício",
+    "setting_license_title": "Mazekty Pro",
+    "setting_license_desc": "Desbloqueia a pesquisa, o estúdio, as transferências e os downloads agendados. Funciona sem internet.",
     "modal_step1": "✓ Passo 1: Abra a câmera do iPhone e escaneie o código QR.",
     "modal_step2": "✓ Passo 2: O Safari abrirá seu player instantaneamente.",
     "modal_step3": "✓ Passo 3: Toque em 'Baixar tudo em ZIP' para salvar no app Arquivos ou ouça em segundo plano!",
@@ -1906,9 +2444,108 @@ const i18n = {
     "sound_toggle_title": "Ativar / Desativar Sons",
   },
   "ru": {
+    "update_available_title": "Доступно обновление Mazekty Pro!",
+    "btn_update_now": "Обновить сейчас 🚀",
+    "btn_check_updates": "Проверить",
+    "setting_updates_title": "Автообновление",
+    "setting_updates_desc": "Проверяет новые версии на GitHub и сохраняет ваши настройки.",
+    "setting_cookies_title": "Cookies YouTube (против проверки на бота)",
+    "setting_cookies_desc": "Используйте cookies.txt, если видео просит подтвердить, что вы не бот.",
+    "btn_import_cookies": "Импортировать cookies.txt",
+    "nav_videos": "Видео",
+    "nav_playlists": "Плейлисты",
+    "videos_title": "Видеотека и обработка",
+    "videos_filter_placeholder": "Поиск по скачанным MP4...",
+    "empty_videos": "Скачанных видео MP4 пока нет.",
+    "btn_video_extract_audio": "Извлечь звук",
+    "btn_video_compress": "Сжать до 720p (авто/телефон)",
+    "video_trim_label": "Обрезать видео (секунды):",
+    "btn_video_trim": "Обрезать и сохранить MP4",
+    "btn_sync_car_usb": "На USB для авто",
+    "playlists_list_title": "Плейлисты",
+    "playlist_create_placeholder": "Название плейлиста (например, Авто, Спорт)...",
+    "btn_create_playlist": "Создать",
+    "empty_playlists": "Создайте первый плейлист, чтобы слушать музыку или переносить её на USB.",
+    "select_playlist_prompt": "Выберите плейлист",
+    "btn_play_all": "Играть всё",
+    "btn_shuffle": "Вперемешку",
+    "btn_add_to_playlist": "Добавить в плейлист",
+    "empty_playlist_tracks": "Выберите плейлист или добавьте в него песни и видео.",
+    "car_usb_title": "Синхронизация USB для авто (аудио + видео + M3U)",
+    "car_usb_subtitle": "Находит флешку и копирует библиотеку или плейлисты для автомагнитолы.",
+    "btn_scan_usb": "Найти флешки",
+    "car_usb_drive_label": "Найденная флешка:",
+    "car_usb_source_label": "Выберите плейлисты (каждый в своей папке):",
+    "car_usb_mirror": "🔁 Удалять с флешки то, что убрано из плейлиста",
+    "btn_add_to_playlist_short": "➕ Плейлист",
+    "picker_title": "Добавить песни и видео из библиотеки",
+    "picker_filter_placeholder": "Поиск...",
+    "picker_select_all": "Выбрать всё",
+    "picker_empty": "Вся библиотека уже в этом плейлисте.",
+    "usb_pick_source": "Выберите хотя бы один плейлист.",
+    "usb_pick_drive": "Сначала подключите флешку или выберите её папку.",
+    "usb_checking": "Проверка флешки...",
+    "usb_copying": "Копирование {done} из {total} • {mb} из {total_mb} МБ • {file}",
+    "usb_confirm_delete": "С флешки будет удалено файлов: {n}. Их больше нет в плейлистах:",
+    "usb_and_more": "...и ещё {n}",
+    "usb_confirm_continue": "Продолжить?",
+    "usb_no_space": "Недостаточно места: нужно {need} МБ, свободно {free} МБ.",
+    "usb_done": "✅ Флешка синхронизирована. Скопировано {copied} ({mb} МБ), переименовано {moved}, удалено {deleted}, уже было {skipped}.",
+    "usb_cancelled": "⏹️ Синхронизация остановлена. Скопировано файлов: {copied}. Запустите снова, чтобы продолжить.",
+    "usb_failed_files": "⚠️ Не удалось скопировать ({n}): {names}",
+    "usb_missing_files": "⚠️ Нет в папке загрузок ({n}): {names}",
+    "usb_orphans": "ℹ️ На флешке остались плейлисты, которых здесь больше нет: {names}",
+    "car_usb_all_library": "📚 Вся библиотека (аудио + видео)",
+    "car_usb_folder_label": "Имя папки на флешке:",
+    "car_usb_include_audio": "🎵 Включить аудио",
+    "car_usb_include_videos": "🎬 Включить видео (MP4)",
+    "car_usb_create_m3u": "📜 Создать плейлист .m3u для авто",
+    "car_usb_preserve_order": "🔢 Нумеровать файлы, чтобы сохранить порядок (01 - ...)",
+    "btn_sync_to_usb_now": "Перенести на флешку",
+    "video_quality_label": "Качество видео (разрешение):",
+    "btn_sync_android_quick": "На Android",
+    "opt_vquality_best": "🎬 Лучшее доступное (до 4K / 8K)",
+    "opt_vquality_2160": "💎 4K Ultra HD (2160p)",
+    "opt_vquality_1440": "✨ 2K QHD (1440p)",
+    "opt_vquality_1080": "📺 Full HD (1080p)",
+    "opt_vquality_720": "🎥 HD (720p)",
+    "opt_vquality_480": "📱 SD (480p)",
+    "opt_vquality_360": "⚡ 360p (экономия трафика)",
+    "opt_vquality_240": "📦 240p (низкое)",
+    "opt_vquality_144": "🪶 144p (минимум)",
+    "btn_play_audio": "▶️ Играть",
+    "btn_play_video": "🎬 Смотреть",
+    "btn_meta_tags": "🏷️ Теги",
+    "btn_boost_db": "🔊 +6dB",
+    "btn_sync_item": "🍎 Синхр.",
+    "license_active": "✓ Активно • {id}",
+    "license_inactive": "Не активировано",
+    "btn_enter_serial": "Ввести ключ",
+    "license_dialog_title": "Активация Mazekty Pro",
+    "license_dialog_desc": "Вставьте сюда ключ целиком.",
+    "license_needed": "Эта функция входит в Pro. Вставьте ключ, чтобы открыть её.",
+    "btn_activate": "Активировать",
+    "license_done": "🎉 Pro активирован",
+    "btn_more": "Ещё",
+    "btn_versions": "Версии",
+    "btn_rename": "✏️ Переименовать",
+    "btn_delete": "🗑️ Удалить",
+    "rename_desc": "Изменённые версии и плейлисты тоже обновятся.",
+    "delete_desc": "«{name}» попадёт в корзину и будет убран из плейлистов.",
+    "delete_done": "Перемещено в корзину",
+    "player_prev": "Предыдущая",
+    "player_next": "Следующая",
+    "trim_bad_range": "Конец должен быть позже начала.",
+    "tool_saved": "✓ Сохранено: {file}",
+    "tool_failed": "Что-то пошло не так. Попробуйте ещё раз.",
+    "merge_pick_two": "Выберите два разных трека.",
+    "stems_done": "✓ Сохранено 4 дорожки: вокал, музыка, бас и ударные",
+    "identify_searching": "Поиск...",
+    "identify_none": "Ничего не найдено. Переименуйте файл в «Исполнитель - Песня».",
+    "tags_saved": "✓ Сохранено",
     "auto_retry_end": "Автоматически повторять неудачные загрузки в конце очереди",
     "btn_denoise_execute": "Очистить и Удалить Шум",
-    "btn_identify_execute": "Опознать Трек",
+    "btn_identify_execute": "Найти данные",
     "btn_merge_execute": "Объединить и Сделать DJ-Микс",
     "btn_retry_failed": "Повторить Неудачные",
     "btn_retry_now": "Повторить Сейчас 🔄",
@@ -1919,8 +2556,8 @@ const i18n = {
     "denoise_desc": "Удаляет шипение микрофона и фоновый шум для чистоты голоса.",
     "denoise_hint": "💡 Идеально для голосовых записей, подкастов и зашумленных файлов.",
     "denoise_title": "Шумоподавление и Очистка Голоса",
-    "identify_desc": "Сканирует неизвестные треки: определяет название, автора, альбом и HD-обложку.",
-    "identify_title": "Определитель Треков (Аналог Shazam)",
+    "identify_desc": "Ищет по названию песни исполнителя, альбом и год. Проверьте результат перед сохранением.",
+    "identify_title": "Данные о песне",
     "merger_desc": "Бесшовно объединяет два трека с плавным кроссфейдом.",
     "merger_title": "Сведение Аудио и DJ Crossfade",
     "retry_modal_title": "Изменить Формат / Качество и Повторить",
@@ -2073,7 +2710,7 @@ const i18n = {
     "tag_album_label": "Альбом:",
     "tag_year_label": "Год:",
     "tag_genre_label": "Жанр:",
-    "btn_save_tags": "Сохранить теги ✓",
+    "btn_save_tags": "💾 Сохранить в файл",
     "btn_cancel": "Отмена",
     "schedule_modal_title": "Запланировать загрузку",
     "schedule_desc": "Через сколько минут начать автоматическую загрузку:",
@@ -2142,9 +2779,8 @@ const i18n = {
     "opt_theme_dark": "🌌 Dark Glass (По умолчанию)",
     "opt_theme_oled": "🖤 OLED Black (Глубокий черный)",
     "opt_theme_light": "☀️ Light Modern (Светлая тема)",
-    "setting_license_title": "Лицензия Mazekty PRO",
-    "setting_license_desc": "Профессиональные функции активны навсегда и на 100% бесплатны.",
-    "setting_license_active": "✓ Активно навсегда",
+    "setting_license_title": "Mazekty Pro",
+    "setting_license_desc": "Открывает поиск, студию, перенос и загрузку по расписанию. Работает без интернета.",
     "modal_step1": "✓ Шаг 1: Откройте камеру iPhone и отсканируйте QR-код.",
     "modal_step2": "✓ Шаг 2: В Safari мгновенно откроется веб-плеер.",
     "modal_step3": "✓ Шаг 3: Нажмите 'Скачать все в ZIP' для сохранения в 'Файлы' или слушайте в фоне!",
@@ -2599,8 +3235,13 @@ if (splashProgressFill) {
 // Fallback dismissal
 setTimeout(dismissSplashScreen, 1200);
 
+const PRO_VIEWS = ['search', 'studio', 'sync'];
+let isPro = null; // Unknown until the server answers; the server refuses by itself either way.
+let licenseId = null;
+
 function switchView(viewName) {
   if (activeView === viewName) return;
+  if (PRO_VIEWS.includes(viewName) && !requirePro(() => switchView(viewName))) return;
   activeView = viewName;
   navItems.forEach(nav => nav.classList.toggle('active', nav.dataset.view === viewName));
   viewPanels.forEach(panel => panel.classList.toggle('active', panel.id === `view-${viewName}`));
@@ -2958,6 +3599,8 @@ function setLanguage(lang) {
       el.title = i18n['en'][key];
     }
   });
+
+  renderLicense();
 
   const titleKey = `nav_${activeView}`;
   if (stageTitle) {
@@ -3540,6 +4183,7 @@ async function startDownloadProcess(specificUrls = null) {
 
 // --- Schedule Modal Trigger ---
 btnScheduleModal.addEventListener('click', () => {
+  if (!requirePro(() => btnScheduleModal.click())) return;
   scheduleModalOverlay.classList.remove('hidden');
 });
 
@@ -3729,15 +4373,18 @@ function renderLibrary() {
   const filterText = (libraryFilterInput.value || '').toLowerCase();
   const sortMode = librarySortSelect.value;
 
-  let filtered = cachedLibraryFiles.filter(f => !f.is_video && f.name.toLowerCase().includes(filterText));
-
-  filtered.sort((a, b) => {
+  const compare = (a, b) => {
     if (sortMode === 'date_desc') return b.modified - a.modified;
     if (sortMode === 'date_asc') return a.modified - b.modified;
     if (sortMode === 'name_asc') return a.name.localeCompare(b.name);
     if (sortMode === 'size_desc') return b.size_mb - a.size_mb;
     return 0;
-  });
+  };
+  const audio = cachedLibraryFiles.filter(f => !f.is_video).sort(compare);
+  const matches = f => f.name.toLowerCase().includes(filterText);
+  const versionsOf = f => audio.filter(v => v.parent === f.name);
+  const filtered = audio.filter(f => !f.parent && (matches(f) || versionsOf(f).some(matches)));
+  const queue = filtered.map(f => f.name);
 
   libraryList.innerHTML = '';
   if (filtered.length === 0) {
@@ -3749,42 +4396,65 @@ function renderLibrary() {
 
   emptyLibrary.style.display = 'none';
   filtered.forEach(f => {
-    const row = document.createElement('div');
-    row.className = 'library-item-card glass-card';
-    const isRingtone = f.is_ringtone;
-    const isVideo = f.is_video;
-    const icon = isVideo ? '🎬' : (isRingtone ? '🔔' : '🎵');
-    const playLabel = isVideo ? getT('btn_play_video', '🎬 Watch') : getT('btn_play_audio', '▶️ Play');
-    const metaLabel = getT('btn_meta_tags', '🏷️ Tags');
-    const boostLabel = getT('btn_boost_db', '🔊 +6dB');
-    const syncLabel = getT('btn_sync_item', '🍎 Sync');
+    const versions = versionsOf(f);
+    libraryList.appendChild(buildLibraryRow(f, queue, versions.length));
+    const showAll = openVersions.has(f.name);
+    const shown = versions.filter(v => showAll || (filterText && matches(v)));
+    if (shown.length === 0) return;
+    const group = document.createElement('div');
+    group.className = 'library-versions';
+    shown.forEach(v => group.appendChild(buildLibraryRow(v, versions.map(x => x.name), 0)));
+    libraryList.appendChild(group);
+  });
+}
 
-    row.innerHTML = `
+// Songs whose edited versions are unfolded in the library.
+const openVersions = new Set();
+
+function buildLibraryRow(f, queue, versionCount) {
+  const item = document.createElement('div');
+  item.className = 'library-item';
+  item.innerHTML = `
+    <div class="library-item-card glass-card">
       <div class="library-item-left">
-        <span class="file-type-icon ${isVideo ? 'is-video' : ''}">${icon}</span>
+        <span class="file-type-icon">${f.is_ringtone ? '🔔' : '🎵'}</span>
         <div class="file-details">
-          <span class="file-name" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
-          <span class="file-size-label">${f.size_mb} MB${isVideo ? ' • MP4 Video' : ''}</span>
+          <span class="file-name" dir="auto" title="${escapeHtml(f.name)}">${escapeHtml(f.name)}</span>
+          <span class="file-size-label">${f.size_mb} MB</span>
         </div>
       </div>
       <div class="track-actions-cell">
-        <button type="button" class="btn-mini-action btn-play-item">${playLabel}</button>
-        <button type="button" class="btn-mini-action btn-meta-item" title="${escapeHtml(metaLabel)}">${metaLabel}</button>
-        ${isVideo ? '' : `<button type="button" class="btn-mini-action btn-boost-item" title="${escapeHtml(boostLabel)}">${boostLabel}</button>`}
-        <button type="button" class="btn-mini-action btn-sync-item" title="${escapeHtml(syncLabel)}">${syncLabel}</button>
+        ${versionCount ? `<button type="button" class="btn-mini-action btn-versions-item" aria-expanded="${openVersions.has(f.name)}">${getT('btn_versions')} (${versionCount})</button>` : ''}
+        <button type="button" class="btn-mini-action btn-play-item">${getT('btn_play_audio')}</button>
         <button type="button" class="btn-mini-action btn-addpl-item" title="${escapeHtml(getT('btn_add_to_playlist'))}">${getT('btn_add_to_playlist_short')}</button>
+        <button type="button" class="btn-mini-action btn-more-item" aria-expanded="false" aria-label="${escapeHtml(getT('btn_more'))}" title="${escapeHtml(getT('btn_more'))}">⋯</button>
       </div>
-    `;
-    row.querySelector('.btn-play-item')?.addEventListener('click', () => {
-      if (isVideo) openVideoModal(f.name);
-      else playAudioTrack(f.name);
-    });
-    row.querySelector('.btn-meta-item')?.addEventListener('click', () => openTagModal(f.name));
-    row.querySelector('.btn-boost-item')?.addEventListener('click', () => boostVolumeTrack(f.name));
-    row.querySelector('.btn-sync-item')?.addEventListener('click', () => syncSingleTrackToMusic(f.name));
-    row.querySelector('.btn-addpl-item')?.addEventListener('click', () => openAddToPlaylist(f.name));
-    libraryList.appendChild(row);
+    </div>
+    <div class="library-item-menu hidden">
+      <button type="button" class="btn-mini-action btn-rename-item">${getT('btn_rename')}</button>
+      <button type="button" class="btn-mini-action btn-meta-item">${getT('btn_meta_tags')}</button>
+      <button type="button" class="btn-mini-action btn-boost-item">${getT('btn_boost_db')}</button>
+      <button type="button" class="btn-mini-action btn-sync-item">${getT('btn_sync_item')}</button>
+      <button type="button" class="btn-mini-action btn-delete-item">${getT('btn_delete')}</button>
+    </div>
+  `;
+  const on = (cls, fn) => item.querySelector(cls)?.addEventListener('click', fn);
+  on('.btn-play-item', () => playFromList(queue, f.name));
+  on('.btn-addpl-item', () => openAddToPlaylist(f.name));
+  on('.btn-meta-item', () => openTagModal(f.name));
+  on('.btn-boost-item', () => boostVolumeTrack(f.name));
+  on('.btn-sync-item', () => syncSingleTrackToMusic(f.name));
+  on('.btn-rename-item', () => renameLibraryFile(f.name));
+  on('.btn-delete-item', () => deleteLibraryFile(f.name));
+  on('.btn-versions-item', () => {
+    if (!openVersions.delete(f.name)) openVersions.add(f.name);
+    renderLibrary();
   });
+  on('.btn-more-item', (e) => {
+    const closed = item.querySelector('.library-item-menu').classList.toggle('hidden');
+    e.currentTarget.setAttribute('aria-expanded', String(!closed));
+  });
+  return item;
 }
 
 window.openVideoModal = function(filename) {
@@ -3831,7 +4501,8 @@ window.playAudioTrack = function(filename) {
 
   const folder = topFolderLabel.title || '';
   globalAudioPlayer.src = `/api/audio/${encodeURIComponent(filename)}?folder=${encodeURIComponent(folder)}`;
-  globalAudioPlayer.play();
+  globalAudioPlayer.play().catch(() => {});
+  updateQueueButtons();
   playUiSound('pop');
 };
 
@@ -3952,6 +4623,10 @@ btnDoTrim.addEventListener('click', async () => {
   if (!filename) return;
 
   playUiSound('pop');
+  const start = parseFloat(trimStart.value) || 0;
+  const end = parseFloat(trimEnd.value) || 0;
+  if (start < 0 || end <= start) return alert(getT('trim_bad_range'));
+
   btnDoTrim.disabled = true;
   btnDoTrim.innerHTML = `<span>⏳</span> <span>...</span>`;
 
@@ -3961,8 +4636,8 @@ btnDoTrim.addEventListener('click', async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         filename: filename,
-        start: parseFloat(trimStart.value) || 0,
-        end: parseFloat(trimEnd.value) || 30,
+        start,
+        end,
         is_ringtone: trimIsRingtone.checked,
         folder: topFolderLabel.title || null
       })
@@ -3973,6 +4648,8 @@ btnDoTrim.addEventListener('click', async () => {
       triggerConfetti();
       alert(`✂️ ${data.filename}`);
       fetchLibrary();
+    } else {
+      alert(errorText(data));
     }
   } catch (e) {
     alert('Trim error');
@@ -4254,6 +4931,7 @@ btnDoReplaceArtwork.addEventListener('click', async () => {
 
 // 10. Apple / System Media & Mobile Sync
 async function syncSingleTrackToMusic(filename) {
+  if (!requirePro(() => syncSingleTrackToMusic(filename))) return;
   if (!filename) return;
   playUiSound('pop');
   const playlist = (syncPlaylistName && syncPlaylistName.value.trim()) ? syncPlaylistName.value.trim() : 'Mazekty';
@@ -4352,6 +5030,7 @@ if (btnSyncIosFinder) {
 // Mobile QR AirSync Modal
 let qrcodeObj = null;
 async function openMobileSyncModal() {
+  if (!requirePro(openMobileSyncModal)) return;
   playUiSound('pop');
   mobileModalOverlay.classList.remove('hidden');
   qrcodeContainer.innerHTML = '<span style="color:#000; font-size: 0.88rem;">جاري إنشاء الرمز...</span>';
@@ -4920,6 +5599,7 @@ async function saveConfigToServer(updates) {
 
 function applyServerConfig(cfg) {
   if (cfg.usb_sync) applyUsbSettings(cfg.usb_sync);
+  if ('is_pro' in cfg) setProState(cfg.is_pro, cfg.license_id);
   if (cfg.download_folder) {
     topFolderLabel.textContent = cfg.download_folder.split(/[\\/]/).pop() || cfg.download_folder;
     topFolderLabel.title = cfg.download_folder;
@@ -5134,10 +5814,11 @@ async function loadLyricsForCurrentSong() {
   try {
     const res = await fetch(`/api/lyrics?title=${encodeURIComponent(cleanTitle)}`);
     const data = await res.json();
-    if (data.success && data.lyrics) {
-      currentLyricsRaw = data.lyrics;
-      if (lyricsArtistName) lyricsArtistName.textContent = data.synced ? `✓ ${i18n[currentLang].lyrics_synced || 'متزامن كاريوكي'}` : (i18n[currentLang].lyrics_plain || 'كلمات نصية');
-      renderLyrics(data.lyrics, data.synced);
+    const lyrics = data.synced_lyrics || data.plain_lyrics;
+    if (data.found && lyrics) {
+      currentLyricsRaw = lyrics;
+      if (lyricsArtistName) lyricsArtistName.textContent = data.synced_lyrics ? getT('lyrics_synced') : (i18n[currentLang].lyrics_plain || 'كلمات نصية');
+      renderLyrics(lyrics, Boolean(data.synced_lyrics));
     } else {
       currentLyricsRaw = '';
       if (lyricsArtistName) lyricsArtistName.textContent = '-';
@@ -5503,18 +6184,18 @@ if (btnDoStems) {
         })
       });
       const data = await res.json();
-      if (res.ok && data.success) {
+      if (res.ok) {
         playUiSound('success');
         triggerConfetti();
         if (stemsFeedback) {
           stemsFeedback.className = 'studio-feedback-badge success';
-          stemsFeedback.textContent = `✓ تم بنجاح! تم إنشاء مجلد Stems يضم 4 مسارات: Vocals, Music, Bass, Drums`;
+          stemsFeedback.textContent = getT('stems_done');
         }
         fetchLibrary();
       } else {
         if (stemsFeedback) {
           stemsFeedback.className = 'studio-feedback-badge error';
-          stemsFeedback.textContent = data.detail || 'حدث خطأ أثناء فصل المسارات';
+          stemsFeedback.textContent = errorText(data);
         }
       }
     } catch (e) {
@@ -5540,8 +6221,8 @@ if (btnDoMerge) {
   btnDoMerge.addEventListener('click', async () => {
     const track1 = mergeFileSelect1 ? mergeFileSelect1.value : '';
     const track2 = mergeFileSelect2 ? mergeFileSelect2.value : '';
-    if (!track1 || !track2) {
-      alert('الرجاء اختيار مقطعين صوتيين للدمج');
+    if (!track1 || !track2 || track1 === track2) {
+      alert(getT('merge_pick_two'));
       return;
     }
     const crossfadeSec = crossfadeSlider ? parseFloat(crossfadeSlider.value) : 4.0;
@@ -5556,20 +6237,19 @@ if (btnDoMerge) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          track1: track1,
-          track2: track2,
-          crossfade_sec: crossfadeSec,
+          filenames: [track1, track2],
+          crossfade: crossfadeSec,
           folder: topFolderLabel ? topFolderLabel.title : null
         })
       });
       const data = await res.json();
-      if (res.ok && data.success) {
+      if (res.ok) {
         playUiSound('success');
         triggerConfetti();
-        alert(`🎧 ${data.message || 'تم دمج المقطعين بنجاح!'}`);
+        alert(fmt('tool_saved', { file: data.filename }));
         fetchLibrary();
       } else {
-        alert(data.detail || 'حدث خطأ أثناء الدمج');
+        alert(errorText(data));
       }
     } catch (e) {
       alert('خطأ في معالجة الدمج');
@@ -5602,13 +6282,13 @@ if (btnDoDenoise) {
         })
       });
       const data = await res.json();
-      if (res.ok && data.success) {
+      if (res.ok) {
         playUiSound('success');
         triggerConfetti();
-        alert(`✨ ${data.message || 'تمت تنقية الملف الصوتي وحفظ النسخة الماستر!'}`);
+        alert(fmt('tool_saved', { file: data.filename }));
         fetchLibrary();
       } else {
-        alert(data.detail || 'حدث خطأ أثناء تنقية الصوت');
+        alert(errorText(data));
       }
     } catch (e) {
       alert('خطأ أثناء تنقية الصوت');
@@ -5619,7 +6299,7 @@ if (btnDoDenoise) {
   });
 }
 
-// Tool 14: Shazam-like Audio Identifier
+// Tool 14: song info by name
 if (btnDoIdentify) {
   btnDoIdentify.addEventListener('click', async () => {
     const filename = identifyFileSelect ? identifyFileSelect.value : '';
@@ -5628,10 +6308,10 @@ if (btnDoIdentify) {
     playUiSound('pop');
     btnDoIdentify.disabled = true;
     const origHtml = btnDoIdentify.innerHTML;
-    btnDoIdentify.innerHTML = `<span>⏳</span> <span>جاري فحص التراك والبحث السحابي...</span>`;
+    btnDoIdentify.innerHTML = `<span>⏳</span> <span>${getT('identify_searching')}</span>`;
     if (identifyResultBox) {
       identifyResultBox.classList.remove('hidden');
-      identifyResultBox.innerHTML = `<div style="text-align:center; padding:12px; color:var(--text-secondary);">جاري البحث والتعرف على الأغنية...</div>`;
+      identifyResultBox.innerHTML = `<div style="text-align:center; padding:12px; color:var(--text-secondary);">${getT('identify_searching')}</div>`;
     }
 
     try {
@@ -5644,22 +6324,21 @@ if (btnDoIdentify) {
         })
       });
       const data = await res.json();
-      if (res.ok && data.success && data.match) {
-        const m = data.match;
+      if (res.ok && data.found) {
         playUiSound('success');
         triggerConfetti();
 
         if (identifyResultBox) {
           identifyResultBox.innerHTML = `
             <div class="identify-card">
-              ${m.artwork_url ? `<img src="${m.artwork_url}" class="identify-art" alt="Cover" />` : ''}
+              ${data.artwork_url ? `<img src="${escapeHtml(data.artwork_url)}" class="identify-art" alt="Cover" />` : ''}
               <div class="identify-meta">
-                <div class="identify-track-name">${escapeHtml(m.track_name || '')}</div>
-                <div class="identify-artist">${escapeHtml(m.artist_name || '')}</div>
-                <div class="identify-album">${escapeHtml(m.album_name || '')} (${escapeHtml(m.release_year || '')})</div>
+                <div class="identify-track-name">${escapeHtml(data.title)}</div>
+                <div class="identify-artist">${escapeHtml(data.artist)}</div>
+                <div class="identify-album">${escapeHtml([data.album, data.year].filter(Boolean).join(' • '))}</div>
               </div>
               <button type="button" class="btn-action btn-download" style="margin-inline-start:auto; padding:8px 14px; font-size:0.82rem;" id="btnApplyIdentified">
-                💾 حفظ التاجات للملف
+                ${getT('btn_save_tags')}
               </button>
             </div>
           `;
@@ -5669,38 +6348,39 @@ if (btnDoIdentify) {
             btnApply.addEventListener('click', async () => {
               playUiSound('pop');
               btnApply.disabled = true;
-              btnApply.textContent = '⏳ جاري الحفظ...';
               try {
-                const tagRes = await fetch('/api/library/tags', {
+                const tagRes = await fetch('/api/tags', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
                     filename: filename,
-                    title: m.track_name || '',
-                    artist: m.artist_name || '',
-                    album: m.album_name || '',
-                    year: m.release_year || '',
-                    genre: m.genre || '',
+                    title: data.title || '',
+                    artist: data.artist || '',
+                    album: data.album || '',
+                    year: data.year || '',
+                    genre: data.genre || '',
                     folder: topFolderLabel ? topFolderLabel.title : null
                   })
                 });
-                if (tagRes.ok) {
-                  playUiSound('success');
-                  btnApply.textContent = '✓ تم الحفظ بنجاح!';
-                  fetchLibrary();
-                }
-              } catch (e) {}
+                if (!tagRes.ok) throw new Error(errorText(await tagRes.json()));
+                playUiSound('success');
+                btnApply.textContent = getT('tags_saved');
+                fetchLibrary();
+              } catch (e) {
+                btnApply.disabled = false;
+                alert(e.message || getT('tool_failed'));
+              }
             });
           }
         }
       } else {
         if (identifyResultBox) {
-          identifyResultBox.innerHTML = `<div style="text-align:center; padding:12px; color:var(--danger);">لم يتم العثور على تطابق لهذا الملف.</div>`;
+          identifyResultBox.innerHTML = `<div style="text-align:center; padding:12px; color:var(--danger);">${escapeHtml(res.ok ? getT('identify_none') : errorText(data))}</div>`;
         }
       }
     } catch (e) {
       if (identifyResultBox) {
-        identifyResultBox.innerHTML = `<div style="text-align:center; padding:12px; color:var(--danger);">خطأ أثناء التعرف على التراك.</div>`;
+        identifyResultBox.innerHTML = `<div style="text-align:center; padding:12px; color:var(--danger);">${getT('tool_failed')}</div>`;
       }
     } finally {
       btnDoIdentify.disabled = false;
@@ -6327,6 +7007,8 @@ function renderVideos() {
           <button type="button" class="btn-mini-action btn-extract-vid">${extractLbl}</button>
           <button type="button" class="btn-mini-action btn-addpl-vid" title="${escapeHtml(getT('btn_add_to_playlist'))}">${getT('btn_add_to_playlist_short')}</button>
           <button type="button" class="btn-mini-action btn-usb-vid" title="${escapeHtml(getT('btn_sync_car_usb', 'Sync to Car USB'))}">🚗</button>
+          <button type="button" class="btn-mini-action btn-rename-item">${getT('btn_rename')}</button>
+          <button type="button" class="btn-mini-action btn-delete-item">${getT('btn_delete')}</button>
         </div>
       </div>
     `;
@@ -6334,6 +7016,8 @@ function renderVideos() {
     card.querySelector('.btn-play-item')?.addEventListener('click', () => openVideoModal(v.name));
     card.querySelector('.btn-extract-vid')?.addEventListener('click', () => runExtractAudioFromVideo(v.name));
     card.querySelector('.btn-addpl-vid')?.addEventListener('click', () => openAddToPlaylist(v.name));
+    card.querySelector('.btn-rename-item').addEventListener('click', () => renameLibraryFile(v.name));
+    card.querySelector('.btn-delete-item').addEventListener('click', () => deleteLibraryFile(v.name));
     card.querySelector('.btn-usb-vid')?.addEventListener('click', () => {
       switchView('sync');
       const cardEl = document.getElementById('carUsbSyncCard');
@@ -6675,8 +7359,9 @@ function renderActivePlaylistTracks() {
       </div>
     `;
     row.querySelector('.btn-play-item')?.addEventListener('click', () => {
+      const active = cachedPlaylists.find(p => p.id === activePlaylistId);
       if (isVid) openVideoModal(fname);
-      else playAudioTrack(fname);
+      else playFromList(active ? active.tracks : [fname], fname);
     });
     row.querySelector('.btn-move-up')?.addEventListener('click', () => reorderActivePlaylist(idx, -1));
     row.querySelector('.btn-move-down')?.addEventListener('click', () => reorderActivePlaylist(idx, 1));
@@ -6786,12 +7471,40 @@ function startPlaylistPlayback(shuffle = false) {
 }
 
 if (globalAudioPlayer) {
-  globalAudioPlayer.addEventListener('ended', () => {
-    if (playbackQueue.length > 0 && playbackQueueIdx + 1 < playbackQueue.length) {
-      playbackQueueIdx += 1;
-      playAudioTrack(playbackQueue[playbackQueueIdx]);
-    }
-  });
+  globalAudioPlayer.addEventListener('ended', () => stepQueue(1));
+}
+
+const btnPlayerPrev = document.getElementById('btnPlayerPrev');
+const btnPlayerNext = document.getElementById('btnPlayerNext');
+
+// Playing from any list makes that list the queue, so "next" follows what is on screen.
+function playFromList(list, filename) {
+  playbackQueue = list.filter(name => !name.toLowerCase().endsWith('.mp4'));
+  playbackQueueIdx = playbackQueue.indexOf(filename);
+  playAudioTrack(filename);
+}
+
+function stepQueue(delta) {
+  const next = playbackQueue[playbackQueueIdx + delta];
+  if (!next) return false;
+  playbackQueueIdx += delta;
+  playAudioTrack(next);
+  return true;
+}
+
+function previousTrack() {
+  if (globalAudioPlayer.currentTime > 3 || !stepQueue(-1)) globalAudioPlayer.currentTime = 0;
+}
+
+function updateQueueButtons() {
+  btnPlayerNext.disabled = !playbackQueue[playbackQueueIdx + 1];
+}
+
+btnPlayerPrev.addEventListener('click', previousTrack);
+btnPlayerNext.addEventListener('click', () => stepQueue(1));
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.setActionHandler('previoustrack', previousTrack);
+  navigator.mediaSession.setActionHandler('nexttrack', () => stepQueue(1));
 }
 
 if (btnPlayPlaylistAll) btnPlayPlaylistAll.addEventListener('click', () => startPlaylistPlayback(false));
@@ -7067,6 +7780,175 @@ if (btnSyncToCarUsb) {
     fetch('/api/sync/usb-drive/cancel', { method: 'POST' });
   });
 }
+
+// ==========================================================================
+// DIALOG, FILE ACTIONS AND PRO SERIAL
+// ==========================================================================
+
+// FastAPI sends a list as "detail" when a field is wrong; only show texts meant for people.
+function errorText(data) {
+  return data && typeof data.detail === 'string' ? data.detail : getT('tool_failed');
+}
+
+// Shows a small form. submit(value) runs on OK; if it throws, the message stays in the dialog.
+function askDialog({ title, text, value = null, multiline = false, okLabel, submit }) {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <form class="modal-dialog glass-card" role="dialog" aria-modal="true" aria-labelledby="askDialogTitle">
+      <div class="modal-header"><h3 class="modal-title" id="askDialogTitle"></h3></div>
+      <p class="card-subtitle" dir="auto"></p>
+      ${value === null ? '' : multiline
+        ? '<textarea class="text-control ask-field mt-3" rows="4" dir="ltr" spellcheck="false"></textarea>'
+        : '<input type="text" class="text-control ask-field mt-3" dir="auto" spellcheck="false" />'}
+      <p class="ask-error hidden" role="alert"></p>
+      <div class="modal-footer">
+        <button type="button" class="tool-btn ask-cancel"></button>
+        <button type="submit" class="tool-btn highlight"></button>
+      </div>
+    </form>`;
+  const find = sel => overlay.querySelector(sel);
+  const field = find('.ask-field');
+  const ok = find('[type=submit]');
+  const error = find('.ask-error');
+  const previousFocus = document.activeElement;
+  const close = () => {
+    overlay.remove();
+    previousFocus?.focus?.();
+  };
+
+  find('.modal-title').textContent = title;
+  find('.card-subtitle').textContent = text;
+  find('.ask-cancel').textContent = getT('btn_cancel');
+  ok.textContent = okLabel;
+  if (field) {
+    field.value = value;
+    field.setAttribute('aria-label', title);
+  }
+  find('.ask-cancel').addEventListener('click', close);
+  overlay.addEventListener('mousedown', e => { if (e.target === overlay) close(); });
+  overlay.addEventListener('keydown', e => {
+    e.stopPropagation(); // Keeps the player shortcuts out of the dialog.
+    if (e.key === 'Escape') close();
+  });
+  find('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    ok.disabled = true;
+    error.classList.add('hidden');
+    try {
+      await submit(field ? field.value : null);
+      close();
+    } catch (err) {
+      error.textContent = err.message || getT('tool_failed');
+      error.classList.remove('hidden');
+    } finally {
+      ok.disabled = false;
+    }
+  });
+  document.body.appendChild(overlay);
+  (field || ok).focus();
+  if (field) field.select();
+}
+
+async function postJson(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(errorText(data));
+  return data;
+}
+
+// Windows cannot rename or delete a file while the player holds it.
+function releaseFile(filename) {
+  const playing = cachedLibraryFiles.find(f => f.name === currentlyPlayingFile);
+  if (currentlyPlayingFile !== filename && !(playing && playing.parent === filename)) return;
+  globalAudioPlayer.pause();
+  globalAudioPlayer.removeAttribute('src');
+  globalAudioPlayer.load();
+  playerWidget.classList.add('hidden');
+  currentlyPlayingFile = null;
+}
+
+function renameLibraryFile(filename) {
+  askDialog({
+    title: getT('btn_rename'),
+    text: getT('rename_desc'),
+    value: filename.replace(/\.[^.]+$/, ''),
+    okLabel: getT('btn_rename'),
+    submit: async (name) => {
+      releaseFile(filename);
+      const data = await postJson('/api/library/rename', {
+        filename, new_name: name, folder: topFolderLabel.title || null
+      });
+      playbackQueue = playbackQueue.map(t => data.renamed[t] || t);
+      if (openVersions.delete(filename)) openVersions.add(data.filename);
+      await Promise.all([fetchLibrary(), loadPlaylists()]);
+    }
+  });
+}
+
+function deleteLibraryFile(filename) {
+  askDialog({
+    title: getT('btn_delete'),
+    text: fmt('delete_desc', { name: filename }),
+    okLabel: getT('btn_delete'),
+    submit: async () => {
+      releaseFile(filename);
+      await postJson('/api/library/delete', { filename, folder: topFolderLabel.title || null });
+      const at = playbackQueue.indexOf(filename);
+      if (at >= 0) {
+        playbackQueue.splice(at, 1);
+        if (at <= playbackQueueIdx) playbackQueueIdx -= 1;
+        updateQueueButtons();
+      }
+      showAppToast(getT('delete_done'));
+      await Promise.all([fetchLibrary(), loadPlaylists()]);
+    }
+  });
+}
+
+function renderLicense() {
+  document.body.classList.toggle('is-pro', isPro === true);
+  const status = document.getElementById('licenseStatus');
+  status.textContent = isPro ? fmt('license_active', { id: licenseId }) : getT('license_inactive');
+  status.classList.toggle('is-off', !isPro);
+  document.getElementById('btnEnterSerial').classList.toggle('hidden', isPro === true);
+}
+
+function setProState(active, id) {
+  isPro = active;
+  licenseId = id;
+  renderLicense();
+}
+
+function openLicenseDialog(text, then) {
+  askDialog({
+    title: getT('license_dialog_title'),
+    text,
+    value: '',
+    multiline: true,
+    okLabel: getT('btn_activate'),
+    submit: async (serial) => {
+      const data = await postJson('/api/license/activate', { serial });
+      setProState(data.is_pro, data.license_id);
+      playUiSound('success');
+      showAppToast(getT('license_done'));
+      if (then) then();
+    }
+  });
+}
+
+// Returns true when Pro is on. Otherwise asks for the serial, then runs "then".
+function requirePro(then) {
+  if (isPro !== false) return true;
+  openLicenseDialog(getT('license_needed'), then);
+  return false;
+}
+
+document.getElementById('btnEnterSerial').addEventListener('click', () => openLicenseDialog(getT('license_dialog_desc')));
 
 // Runs last: these render every view, so all the elements above must be initialized first.
 setLanguage(localStorage.getItem('mazekty_lang') || 'ar');

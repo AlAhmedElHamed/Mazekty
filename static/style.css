@@ -4206,3 +4206,93 @@ html[dir="ltr"] .clipboard-toast {
   font-size: 0.82rem;
   color: var(--text-secondary);
 }
+
+/* Pro state: the PRO marks show what is locked, the logo tag shows it is active. */
+body.is-pro .pro-only,
+body:not(.is-pro) .pro-tag {
+  display: none;
+}
+
+.pro-status-active.is-off {
+  background: var(--bg-subtle);
+  border-color: var(--border-color);
+  color: var(--text-secondary);
+}
+
+/* Library rows */
+html[dir="rtl"] .library-item .file-name,
+html[dir="rtl"] .library-item .file-size-label {
+  text-align: right;
+}
+
+.library-item-menu {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 8px 16px 2px;
+}
+
+.library-versions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-inline-start: 28px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--border-color);
+}
+
+.btn-mini-action.btn-delete-item:hover {
+  background: var(--danger);
+}
+
+.player-center-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.player-center-controls .native-audio-player {
+  flex: 1;
+  min-width: 0;
+}
+
+.player-center-controls .btn-player-action {
+  flex-shrink: 0;
+}
+
+.btn-player-action:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.ask-field {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.ask-error {
+  color: var(--danger);
+  margin-top: 10px;
+}
+
+/* Narrow desktop window: keep the seek bar visible between the buttons. */
+@media (min-width: 721px) and (max-width: 1000px) {
+  .bottom-player-bar:not(.mini-player) {
+    padding: 0 16px;
+  }
+
+  .bottom-player-bar:not(.mini-player) .player-left-info {
+    min-width: 0;
+    flex: 0 1 150px;
+  }
+
+  .bottom-player-bar:not(.mini-player) .player-center-controls {
+    margin: 0 10px;
+    min-width: 260px;
+  }
+
+  .bottom-player-bar:not(.mini-player) .player-right-actions {
+    gap: 5px;
+  }
+}

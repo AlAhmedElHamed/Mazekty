@@ -80,6 +80,7 @@ def main():
         "--collect-all=yt_dlp",
         "--collect-all=yt_dlp_ejs",
         "--collect-all=certifi",
+        "--collect-all=send2trash",
         "--collect-all=requests",
         "--collect-all=urllib3",
         "--hidden-import=certifi",

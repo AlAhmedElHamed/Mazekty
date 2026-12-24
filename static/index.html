@@ -25,7 +25,7 @@
       <h1 class="splash-brand-name">Mazekty</h1>
       <div class="splash-badge-row">
         <span class="splash-pro-pill">PRO STUDIO</span>
-        <span class="splash-version-tag">v1.5.8 • Offline Engine</span>
+        <span class="splash-version-tag">v1.5.9 • Offline Engine</span>
       </div>
       <div class="splash-progress-track">
         <div class="splash-progress-fill" id="splashProgressFill"></div>
@@ -54,7 +54,7 @@
           <div class="brand-text">
             <span class="brand-name" id="appBrandName">Mazekty</span>
             <span class="pro-tag">PRO</span>
-            <span class="badge-index header-version-tag" id="headerVersionTag" style="font-size:0.65rem; margin-right:4px; margin-left:4px; background: rgba(0, 242, 254, 0.15); border: 1px solid rgba(0, 242, 254, 0.4); color: var(--accent-cyan); padding: 2px 6px; border-radius: 6px;">v1.5.8</span>
+            <span class="badge-index header-version-tag" id="headerVersionTag" style="font-size:0.65rem; margin-right:4px; margin-left:4px; background: rgba(0, 242, 254, 0.15); border: 1px solid rgba(0, 242, 254, 0.4); color: var(--accent-cyan); padding: 2px 6px; border-radius: 6px;">v1.5.9</span>
           </div>
         </div>
       </div>
@@ -68,7 +68,7 @@
         <button type="button" class="nav-item" data-view="search">
           <span class="nav-icon">🔍</span>
           <span class="nav-label" data-i18n="nav_search">البحث المباشر</span>
-          <span class="badge-pro">PRO</span>
+          <span class="badge-pro pro-only">PRO</span>
         </button>
         <button type="button" class="nav-item" data-view="library">
           <span class="nav-icon">📁</span>
@@ -86,12 +86,12 @@
         <button type="button" class="nav-item" data-view="studio">
           <span class="nav-icon">👑</span>
           <span class="nav-label" data-i18n="nav_studio">استوديو برو</span>
-          <span class="badge-pro">PRO</span>
+          <span class="badge-pro pro-only">PRO</span>
         </button>
         <button type="button" class="nav-item" data-view="sync">
           <span class="nav-icon">📱</span>
           <span class="nav-label" data-i18n="nav_sync">النقل والمزامنة</span>
-          <span class="badge-pro">PRO</span>
+          <span class="badge-pro pro-only">PRO</span>
         </button>
         <button type="button" class="nav-item" data-view="settings">
           <span class="nav-icon">⚙️</span>
@@ -977,13 +977,13 @@
               </div>
             </div>
 
-            <!-- Tool 14: Shazam-like Audio Identifier [NEW PRO] -->
+            <!-- Tool 14: Song info by name -->
             <div class="card glass-card studio-card">
               <div class="studio-tool-header">
                 <span class="tool-badge-icon">🔎</span>
                 <div>
-                  <h4 class="studio-tool-title" data-i18n="identify_title">كاشف هوية التراكات المجهولة (Audio Identifier)</h4>
-                  <p class="studio-tool-desc" data-i18n="identify_desc">فحص أي أغنية مجهولة لجلب اسمها الأصلي، اسم الفنان، الألبوم، والغلاف فائق الدقة.</p>
+                  <h4 class="studio-tool-title" data-i18n="identify_title">جلب بيانات الأغنية</h4>
+                  <p class="studio-tool-desc" data-i18n="identify_desc">بيدوّر باسم الأغنية على الفنان والألبوم والسنة. راجع النتيجة قبل ما تحفظها.</p>
                 </div>
               </div>
               <div class="studio-form">
@@ -992,7 +992,7 @@
                 <div id="identifyResultBox" class="identify-result-box hidden mt-2"></div>
                 <button type="button" class="btn-action btn-studio-action hover-lift mt-auto" id="btnDoIdentify">
                   <span>🔍</span>
-                  <span data-i18n="btn_identify_execute">فحص التراك والتعرف عليه</span>
+                  <span data-i18n="btn_identify_execute">دوّر على البيانات</span>
                 </button>
               </div>
             </div>
@@ -1406,11 +1406,12 @@
               <!-- Setting: Pro Status -->
               <div class="setting-item">
                 <div class="setting-info">
-                  <div class="setting-name" data-i18n="setting_license_title">ترخيص مزيكتي برو (Mazekty PRO)</div>
-                  <div class="setting-desc" data-i18n="setting_license_desc">حالة الميزات الاحترافية مفعلة بشكل دائم ومجاني 100%.</div>
+                  <div class="setting-name" data-i18n="setting_license_title">مزيكتي برو</div>
+                  <div class="setting-desc" data-i18n="setting_license_desc">بيفتح البحث والاستوديو والنقل للأجهزة وجدولة التحميل. التفعيل من غير إنترنت.</div>
                 </div>
                 <div class="setting-control-wrap">
-                  <span class="pro-status-active" data-i18n="setting_license_active">✓ مُفعل ونشط مدى الحياة</span>
+                  <span class="pro-status-active" id="licenseStatus"></span>
+                  <button type="button" class="tool-btn highlight" id="btnEnterSerial" data-i18n="btn_enter_serial">أدخل السيريال</button>
                 </div>
               </div>
 
@@ -1422,7 +1423,7 @@
                 </div>
                 <div class="setting-control-wrap" style="flex-direction:column; align-items:flex-end; gap:8px;">
                   <div style="display:flex; align-items:center; gap:8px;">
-                    <span class="badge-index" id="currentVersionBadge">v1.5.8</span>
+                    <span class="badge-index" id="currentVersionBadge">v1.5.9</span>
                     <button type="button" class="tool-btn hover-lift" id="btnCheckUpdateNow" style="padding:6px 12px; font-size:0.8rem;">
                       <span>🔄</span> <span data-i18n="btn_check_updates">التحقق الآن</span>
                     </button>
@@ -1482,8 +1483,10 @@
       </div>
     </div>
 
-    <div class="player-center-controls">
+    <div class="player-center-controls" dir="ltr">
+      <button type="button" class="btn-player-action" id="btnPlayerPrev" title="السابق" data-i18n-title="player_prev">⏮</button>
       <audio id="globalAudioPlayer" controls class="native-audio-player"></audio>
+      <button type="button" class="btn-player-action" id="btnPlayerNext" title="التالي" data-i18n-title="player_next">⏭</button>
     </div>
 
     <div class="player-right-actions">

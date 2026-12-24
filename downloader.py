@@ -1,6 +1,8 @@
 import os
 import re
+import ssl
 import sys
+import html
 import json
 import shutil
 import urllib.request
@@ -8,6 +10,7 @@ import urllib.parse
 import subprocess
 import unicodedata
 from typing import Callable, Optional, Dict, Any, List
+import certifi
 import yt_dlp
 from yt_dlp.utils import sanitize_filename
 
@@ -19,7 +22,14 @@ try:
 except ImportError:
     mutagen = None
 
+from library_files import find_parents
 from platform_utils import find_ffmpeg, sync_to_system_music_library, run_silent_cmd, get_cookies_path
+
+# Windows can lack the root certificate some sites need (Spotify, for one), so urllib
+# also trusts the certifi bundle that ships with the app.
+_ssl_context = ssl.create_default_context()
+_ssl_context.load_verify_locations(certifi.where())
+urllib.request.install_opener(urllib.request.build_opener(urllib.request.HTTPSHandler(context=_ssl_context)))
 
 FFMPEG_PATH = find_ffmpeg()
 
@@ -66,25 +76,28 @@ class YouTubeDownloader:
     @staticmethod
     def resolve_external_track_info(url: str) -> Optional[Dict[str, Any]]:
         """Resolves Spotify or Apple Music track metadata to search on YouTube."""
+        if "open.spotify.com" in url and "/track/" not in url:
+            raise ValueError("روابط قوائم وألبومات Spotify مش مدعومة. الصق رابط الأغنية نفسها.")
         try:
             if "open.spotify.com" in url:
-                oembed_url = f"https://open.spotify.com/oembed?url={urllib.parse.quote(url)}"
+                oembed_url = f"https://open.spotify.com/oembed?url={urllib.parse.quote(url, safe='')}"
                 req = urllib.request.Request(oembed_url, headers={'User-Agent': 'Mozilla/5.0'})
                 with urllib.request.urlopen(req, timeout=5) as resp:
                     data = json.loads(resp.read().decode('utf-8'))
                     title = data.get('title', '')
+                    artist = YouTubeDownloader._spotify_artist(url)
                     return {
-                        "title": title,
-                        "query": f"{title} audio",
+                        "title": f"{artist} - {title}" if artist else title,
+                        "query": f"{artist} {title} audio".strip(),
                         "thumbnail": data.get('thumbnail_url'),
                         "source": "spotify"
                     }
             elif "music.apple.com" in url:
                 req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
                 with urllib.request.urlopen(req, timeout=5) as resp:
-                    html = resp.read().decode('utf-8', errors='ignore')
-                    og_title = re.search(r'<meta\s+property=["\']og:title["\']\s+content=["\']([^"\']+)["\']', html)
-                    og_desc = re.search(r'<meta\s+property=["\']og:description["\']\s+content=["\']([^"\']+)["\']', html)
+                    page = resp.read().decode('utf-8', errors='ignore')
+                    og_title = re.search(r'<meta\s+property=["\']og:title["\']\s+content=["\']([^"\']+)["\']', page)
+                    og_desc = re.search(r'<meta\s+property=["\']og:description["\']\s+content=["\']([^"\']+)["\']', page)
                     if og_title:
                         t = og_title.group(1).replace("&#39;", "'").replace("&amp;", "&")
                         d = og_desc.group(1) if og_desc else ""
@@ -97,6 +110,20 @@ class YouTubeDownloader:
         except Exception as e:
             print(f"External metadata resolution error: {e}")
         return None
+
+    @staticmethod
+    def _spotify_artist(url: str) -> str:
+        """The track page describes itself as "Artist · Album · Song · Year"."""
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                page = resp.read().decode('utf-8', errors='ignore')
+            m = re.search(r'<meta property="og:description" content="([^"]*)"', page)
+            parts = html.unescape(m.group(1)).split(" · ") if m else []
+            return parts[0].strip() if len(parts) > 1 else ""
+        except Exception as e:
+            print(f"Spotify artist lookup error: {e}")
+            return ""
 
     @staticmethod
     def normalize_string(s: str) -> str:
@@ -262,7 +289,10 @@ class YouTubeDownloader:
             for url in urls:
                 # 1. Spotify & Apple Music Resolver
                 if "open.spotify.com" in url or "music.apple.com" in url:
-                    ext_info = self.resolve_external_track_info(url)
+                    try:
+                        ext_info = self.resolve_external_track_info(url)
+                    except ValueError:
+                        ext_info = None  # Unsupported link: the download reports it.
                     if ext_info and ext_info.get("query"):
                         matches = self.search_youtube(ext_info["query"], limit=1)
                         if matches:
@@ -366,6 +396,7 @@ class YouTubeDownloader:
                         "uploader": ext_info.get("source", "External"),
                         "url": norm_url
                     }
+                raise ValueError("مقدرتش أجيب بيانات الأغنية من الرابط ده. اتأكد من الإنترنت ومن الرابط.")
 
             try:
                 info = ydl.extract_info(norm_url, download=False)
@@ -469,6 +500,9 @@ class YouTubeDownloader:
         postprocessor_hook: Optional[Callable[[Dict[str, Any]], None]] = None
     ) -> Dict[str, Any]:
         """Download a single item with format, speed limit, tag embedding, and smart fallback."""
+        if "open.spotify.com" in url or "music.apple.com" in url:
+            # Resolving swaps these for a YouTube link; reaching here means it failed.
+            raise ValueError("الرابط ده مش مدعوم أو مقدرتش أقراه. الصق رابط أغنية واحدة من Spotify أو Apple Music.")
         target_dir = os.path.abspath(custom_folder) if custom_folder else self.output_dir
         os.makedirs(target_dir, exist_ok=True)
 
@@ -628,16 +662,16 @@ class YouTubeDownloader:
             raise FileNotFoundError("Input audio file not found")
 
         duration = max(0.1, end_sec - start_sec)
-        codec = "aac" if is_ringtone else "libmp3lame"
-        bitrate = "256k" if is_ringtone else "320k"
+        # FFmpeg does not know .m4r, and a cover picture inside a ringtone makes it fail.
+        output_args = ["-vn", "-c:a", "aac", "-b:a", "256k", "-f", "ipod"] if is_ringtone else \
+            ["-c:a", "libmp3lame", "-b:a", "320k"]
 
         cmd = [
             FFMPEG_PATH, "-y",
             "-ss", str(start_sec),
             "-i", input_file,
             "-t", str(duration),
-            "-c:a", codec,
-            "-b:a", bitrate,
+            *output_args,
             output_file
         ]
 
@@ -887,6 +921,9 @@ class YouTubeDownloader:
             for e in os.scandir(folder_path)
             if e.is_file() and e.name.lower().endswith(valid_in)
         ]
+        # Convert the songs themselves, not every edited copy of them.
+        versions = find_parents([os.path.basename(p) for p in entries])
+        entries = [p for p in entries if os.path.basename(p) not in versions]
 
         converted_count = 0
         failed_count = 0
@@ -906,13 +943,19 @@ class YouTubeDownloader:
                 continue
 
             out_file = f"{base}_converted{target_ext}"
-            cmd = [FFMPEG_PATH, "-y", "-i", file_path, "-c:a", codec]
-            if br:
-                cmd.extend(["-b:a", br])
-            cmd.append(out_file)
+            audio_args = ["-c:a", codec] + (["-b:a", br] if br else [])
+            # Copy the cover picture as it is: FFmpeg would try to turn it into a video.
+            cover_args = ["-map", "0:a", "-map", "0:v?", "-c:v", "copy", "-disposition:v", "attached_pic"]
 
             try:
-                res = run_silent_cmd(cmd, capture_output=True, text=True)
+                res = None
+                for picture in ([cover_args] if target_ext != ".wav" else []) + [["-vn"]]:
+                    res = run_silent_cmd(
+                        [FFMPEG_PATH, "-y", "-i", file_path, *picture, *audio_args, out_file],
+                        capture_output=True, text=True
+                    )
+                    if res.returncode == 0:
+                        break
                 if res.returncode == 0 and os.path.exists(out_file):
                     converted_count += 1
                 else:

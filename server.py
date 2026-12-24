@@ -7,20 +7,26 @@ import uuid
 import asyncio
 import subprocess
 import traceback
+import ipaddress
+import secrets
 import tempfile
 import threading
 import urllib.request
 import urllib.parse
 from collections import defaultdict
+from http.cookies import SimpleCookie
 from typing import List, Dict, Any, Optional
 from contextlib import asynccontextmanager
 from pydantic import BaseModel
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, UploadFile, File, Form, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from starlette.requests import HTTPConnection
+from mutagen import File as MediaFile
 
 from downloader import YouTubeDownloader
+from library_files import MEDIA_EXTS, LibraryError, list_media, rename_media, trash_media
+from pro_license import check_serial
 from usb_sync import LIBRARY_ID, Source, SyncError, build_plan, execute_plan
 from platform_utils import (
     get_config_path,
@@ -58,13 +64,100 @@ async def lifespan(app_instance: FastAPI):
 
 app = FastAPI(title="مزيكتي - Mazekty", lifespan=lifespan)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+# Everything the phone page needs. Any other address is refused to other devices.
+PHONE_PATHS = ("/mobile", "/AppIcon.png", "/api/downloads", "/api/mobile/download-zip", "/api/export-m3u")
+PHONE_COOKIE = "mazekty_phone"
+
+# Features that need a serial. The interface marks the same ones as PRO.
+PRO_PATHS = (
+    "/api/search", "/api/schedule-download", "/api/studio/", "/api/vocal-remove", "/api/pitch-speed",
+    "/api/spatial-8d", "/api/equalizer", "/api/remove-silence", "/api/batch-convert", "/api/replace-artwork",
+    "/api/trim", "/api/enhance", "/api/sync", "/api/mobile/", "/mobile",
 )
+
+PHONE_DENIED_PAGE = """<!DOCTYPE html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Mazekty</title>
+<body style="font-family:sans-serif;background:#070a12;color:#fff;text-align:center;padding:20vh 24px">
+<h2>الرابط ده مش مسموح</h2><p>افتح مزيكتي على الكمبيوتر، وامسح كود QR من صفحة النقل والمزامنة.</p>"""
+
+
+def is_this_computer(host: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(host)
+        return (getattr(ip, "ipv4_mapped", None) or ip).is_loopback
+    except ValueError:
+        return False
+
+
+class AccessGuard:
+    """Decides who may call the app.
+
+    This computer may use everything, but only from the app's own page: a website open
+    in the browser is refused. Other devices get the phone page alone, and only with
+    the key inside the QR code.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        request = HTTPConnection(scope)
+        refusal, set_cookie = self.check(request)
+        if refusal is None:
+            if set_cookie:
+                send = self.with_cookie(send, set_cookie)
+            return await self.app(scope, receive, send)
+        if scope["type"] == "websocket":
+            return await WebSocket(scope, receive, send).close(code=1008)
+        return await refusal(scope, receive, send)
+
+    @staticmethod
+    def with_cookie(send, value):
+        async def wrapped(message):
+            if message["type"] == "http.response.start":
+                cookie = f"{PHONE_COOKIE}={value}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax"
+                message = {**message, "headers": [*message.get("headers", []), (b"set-cookie", cookie.encode())]}
+            await send(message)
+        return wrapped
+
+    @staticmethod
+    def check(request):
+        path = request.url.path
+        origin = request.headers.get("origin")
+        host = request.headers.get("host", "")
+        if origin and urllib.parse.urlsplit(origin).netloc != host:
+            return JSONResponse({"detail": "Request from another site refused"}, status_code=403), None
+
+        set_cookie = None
+        if is_this_computer(request.client.host if request.client else ""):
+            # A website can point its own domain at 127.0.0.1, so the name has to match too.
+            name = urllib.parse.urlsplit(f"//{host}").hostname or ""
+            if name != "localhost" and not is_this_computer(name):
+                return JSONResponse({"detail": "Unknown host name"}, status_code=403), None
+        else:
+            cookies = SimpleCookie(request.headers.get("cookie", ""))
+            sent = request.query_params.get("k") or (cookies[PHONE_COOKIE].value if PHONE_COOKIE in cookies else "")
+            key = get_phone_key()
+            allowed = (
+                request.scope["type"] == "http"
+                and (path in PHONE_PATHS or path.startswith("/api/audio/"))
+                and "folder" not in request.query_params
+                and secrets.compare_digest(sent.encode(), key.encode())
+                and load_config()["is_pro"]
+            )
+            if not allowed:
+                return HTMLResponse(PHONE_DENIED_PAGE, status_code=403), None
+            if path == "/mobile":
+                set_cookie = key
+
+        if path.startswith(PRO_PATHS) and not load_config()["is_pro"]:
+            return JSONResponse({"detail": "الميزة دي محتاجة تفعيل برو بالسيريال", "pro_required": True}, status_code=402), None
+        return None, set_cookie
+
+
+app.add_middleware(AccessGuard)
 
 if getattr(sys, 'frozen', False):
     BASE_DIR = getattr(sys, '_MEIPASS', os.path.dirname(sys.executable))
@@ -97,7 +190,6 @@ def load_config() -> Dict[str, Any]:
     cfg = {
         "download_folder": default_dir,
         "language": "ar",
-        "is_pro": True,
         "theme_accent": "violet",
         "theme_mode": "dark",
         "os_name": get_os_name()
@@ -111,6 +203,9 @@ def load_config() -> Dict[str, Any]:
         except Exception:
             pass
     cfg["download_folder"] = sanitize_download_folder(cfg.get("download_folder"))
+    # Always worked out from the serial, so editing config.json cannot turn Pro on.
+    cfg["license_id"] = check_serial(str(cfg.get("license_key") or ""))
+    cfg["is_pro"] = cfg["license_id"] is not None
     return cfg
 
 def save_config(updates: Dict[str, Any]):
@@ -124,6 +219,24 @@ def save_config(updates: Dict[str, Any]):
     except Exception as e:
         print(f"Could not save config to {CONFIG_FILE}: {e}")
     return cfg
+
+def get_phone_key() -> str:
+    """The key inside the phone QR code. Kept between runs so a saved phone page still works."""
+    key = load_config().get("phone_key")
+    if not key:
+        key = secrets.token_urlsafe(16)
+        save_config({"phone_key": key})
+    return key
+
+def check_trim_range(path: str, start: float, end: float) -> None:
+    if start < 0 or end <= start:
+        raise HTTPException(status_code=400, detail="وقت النهاية لازم يكون بعد وقت البداية")
+    try:
+        length = MediaFile(path).info.length
+    except Exception:
+        return  # Unknown length: let FFmpeg decide.
+    if length and start >= length:
+        raise HTTPException(status_code=400, detail=f"وقت البداية بعد نهاية الملف (طوله {int(length)} ثانية)")
 
 def validate_file_path(target_dir: str, filename: str) -> str:
     """Validates that filename resolves within target_dir, preventing path traversal."""
@@ -490,6 +603,18 @@ class ConfigUpdateRequest(BaseModel):
     theme_mode: Optional[str] = None
     usb_sync: Optional[Dict[str, Any]] = None
 
+class LicenseRequest(BaseModel):
+    serial: str
+
+class LibraryRenameRequest(BaseModel):
+    filename: str
+    new_name: str
+    folder: Optional[str] = None
+
+class LibraryDeleteRequest(BaseModel):
+    filename: str
+    folder: Optional[str] = None
+
 class RetrySingleRequest(BaseModel):
     item_id: str
     quality: Optional[str] = None
@@ -686,6 +811,45 @@ async def update_config(req: ConfigUpdateRequest):
         updates["usb_sync"] = req.usb_sync
     return save_config(updates)
 
+@app.post("/api/license/activate")
+async def activate_license(req: LicenseRequest):
+    serial = req.serial.strip()
+    if not check_serial(serial):
+        raise HTTPException(status_code=400, detail="السيريال مش صحيح. انسخه كامل من غير ما تنقّص منه حاجة")
+    save_config({"license_key": serial})
+    cfg = load_config()
+    if not cfg["is_pro"]:
+        raise HTTPException(status_code=500, detail="السيريال صحيح لكن مقدرتش أحفظه على الجهاز")
+    return {"is_pro": True, "license_id": cfg["license_id"]}
+
+@app.post("/api/library/rename")
+async def rename_library_file(req: LibraryRenameRequest):
+    target_dir = _resolve_target_folder(req.folder)
+    try:
+        renames = await asyncio.to_thread(rename_media, target_dir, req.filename, req.new_name)
+    except LibraryError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if renames:
+        playlists = load_playlists()
+        for pl in playlists:
+            pl["tracks"] = [renames.get(t, t) for t in pl.get("tracks", [])]
+        save_playlists(playlists)
+    return {"status": "success", "filename": renames.get(req.filename, req.filename), "renamed": renames}
+
+@app.post("/api/library/delete")
+async def delete_library_file(req: LibraryDeleteRequest):
+    """Moves the file to the recycle bin and takes it out of the playlists."""
+    target_dir = _resolve_target_folder(req.folder)
+    try:
+        await asyncio.to_thread(trash_media, target_dir, req.filename)
+    except LibraryError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    playlists = load_playlists()
+    for pl in playlists:
+        pl["tracks"] = [t for t in pl.get("tracks", []) if t != req.filename]
+    save_playlists(playlists)
+    return {"status": "success"}
+
 @app.post("/api/select-folder")
 async def select_folder(save: bool = True):
     """Opens the folder chooser. save=false only returns the choice (e.g. a USB target)."""
@@ -715,7 +879,7 @@ async def open_folder(req: OpenFolderRequest):
 async def get_tags_endpoint(filename: str, folder: Optional[str] = None):
     cfg = load_config()
     target_dir = os.path.abspath(folder) if folder and folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    file_path = os.path.join(target_dir, filename)
+    file_path = validate_file_path(target_dir, filename)
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="File not found")
     return YouTubeDownloader.get_audio_tags(file_path)
@@ -724,7 +888,7 @@ async def get_tags_endpoint(filename: str, folder: Optional[str] = None):
 async def save_tags_endpoint(req: TagEditRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    file_path = os.path.join(target_dir, req.filename)
+    file_path = validate_file_path(target_dir, req.filename)
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -735,9 +899,9 @@ async def save_tags_endpoint(req: TagEditRequest):
     raise HTTPException(status_code=500, detail="Could not save audio tags")
 
 @app.post("/api/export-m3u")
-async def export_m3u_endpoint(req: SyncAllRequest):
-    cfg = load_config()
-    target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
+async def export_m3u_endpoint(req: SyncAllRequest, request: Request):
+    from_phone = not is_this_computer(request.client.host if request.client else "")
+    target_dir = _resolve_target_folder(None if from_phone else req.folder)
     try:
         m3u_path = YouTubeDownloader.export_m3u_playlist(target_dir)
         return {"status": "success", "file": os.path.basename(m3u_path), "path": m3u_path}
@@ -748,7 +912,7 @@ async def export_m3u_endpoint(req: SyncAllRequest):
 async def boost_volume_endpoint(req: VolumeBoostRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    input_file = os.path.join(target_dir, req.filename)
+    input_file = validate_file_path(target_dir, req.filename)
     if not os.path.exists(input_file):
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -774,7 +938,7 @@ async def boost_volume_endpoint(req: VolumeBoostRequest):
 async def vocal_remove_endpoint(req: VocalRemoveRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    input_file = os.path.join(target_dir, req.filename)
+    input_file = validate_file_path(target_dir, req.filename)
     if not os.path.exists(input_file):
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -796,7 +960,7 @@ async def vocal_remove_endpoint(req: VocalRemoveRequest):
 async def pitch_speed_endpoint(req: PitchSpeedRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    input_file = os.path.join(target_dir, req.filename)
+    input_file = validate_file_path(target_dir, req.filename)
     if not os.path.exists(input_file):
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -818,7 +982,7 @@ async def pitch_speed_endpoint(req: PitchSpeedRequest):
 async def spatial_8d_endpoint(req: Spatial8DRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    input_file = os.path.join(target_dir, req.filename)
+    input_file = validate_file_path(target_dir, req.filename)
     if not os.path.exists(input_file):
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -840,7 +1004,7 @@ async def spatial_8d_endpoint(req: Spatial8DRequest):
 async def equalizer_endpoint(req: EqualizerRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    input_file = os.path.join(target_dir, req.filename)
+    input_file = validate_file_path(target_dir, req.filename)
     if not os.path.exists(input_file):
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -862,7 +1026,7 @@ async def equalizer_endpoint(req: EqualizerRequest):
 async def remove_silence_endpoint(req: SilenceRemoveRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    input_file = os.path.join(target_dir, req.filename)
+    input_file = validate_file_path(target_dir, req.filename)
     if not os.path.exists(input_file):
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -935,7 +1099,7 @@ async def get_lyrics_endpoint(title: Optional[str] = None, artist: Optional[str]
 async def save_lrc_endpoint(req: SaveLrcRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    file_path = os.path.join(target_dir, req.filename)
+    file_path = validate_file_path(target_dir, req.filename)
     loop = asyncio.get_running_loop()
     try:
         lrc_file = await loop.run_in_executor(None, lambda: YouTubeDownloader.save_lrc_file(file_path, req.lyrics))
@@ -947,7 +1111,7 @@ async def save_lrc_endpoint(req: SaveLrcRequest):
 async def merge_tracks_endpoint(req: MergeTracksRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    full_paths = [os.path.join(target_dir, f) for f in req.filenames]
+    full_paths = [validate_file_path(target_dir, f) for f in req.filenames]
     out_name = req.output_filename or f"Mazekty_DJ_Mix_{int(time.time())}.mp3"
     if not out_name.lower().endswith(".mp3"):
         out_name += ".mp3"
@@ -967,7 +1131,7 @@ async def merge_tracks_endpoint(req: MergeTracksRequest):
 async def denoise_endpoint(req: DenoiseRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    input_file = os.path.join(target_dir, req.filename)
+    input_file = validate_file_path(target_dir, req.filename)
     if not os.path.exists(input_file):
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -989,7 +1153,7 @@ async def denoise_endpoint(req: DenoiseRequest):
 async def stems_endpoint(req: StemsRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    input_file = os.path.join(target_dir, req.filename)
+    input_file = validate_file_path(target_dir, req.filename)
     if not os.path.exists(input_file):
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -1007,7 +1171,7 @@ async def stems_endpoint(req: StemsRequest):
 async def identify_endpoint(req: IdentifyRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    input_file = os.path.join(target_dir, req.filename)
+    input_file = validate_file_path(target_dir, req.filename)
     if not os.path.exists(input_file):
         raise HTTPException(status_code=404, detail="File not found")
 
@@ -1071,10 +1235,11 @@ async def search_youtube_endpoint(req: SearchRequest, request: Request):
 async def trim_audio_endpoint(req: TrimRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    input_file = os.path.join(target_dir, req.filename)
+    input_file = validate_file_path(target_dir, req.filename)
 
     if not os.path.exists(input_file):
         raise HTTPException(status_code=404, detail="الملف غير موجود")
+    check_trim_range(input_file, req.start, req.end)
 
     base, _ = os.path.splitext(req.filename)
     out_filename = f"{base}_ringtone.m4r" if req.is_ringtone else f"{base}_trimmed.mp3"
@@ -1100,7 +1265,7 @@ async def trim_audio_endpoint(req: TrimRequest):
 async def enhance_audio_endpoint(req: EnhanceRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    input_file = os.path.join(target_dir, req.filename)
+    input_file = validate_file_path(target_dir, req.filename)
 
     if not os.path.exists(input_file):
         raise HTTPException(status_code=404, detail="الملف غير موجود")
@@ -1129,7 +1294,7 @@ async def enhance_audio_endpoint(req: EnhanceRequest):
 async def sync_music_endpoint(req: SyncMusicRequest):
     cfg = load_config()
     target_dir = os.path.abspath(req.folder) if req.folder and req.folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
-    file_path = os.path.join(target_dir, req.filename)
+    file_path = validate_file_path(target_dir, req.filename)
 
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="الملف غير موجود")
@@ -1181,7 +1346,7 @@ async def get_mobile_info(request: Request, ip: Optional[str] = None):
         "local_ip": primary_ip,
         "available_ips": all_ips,
         "port": port,
-        "mobile_url": f"http://{primary_ip}:{port}/mobile"
+        "mobile_url": f"http://{primary_ip}:{port}/mobile?k={get_phone_key()}"
     }
 
 @app.get("/api/mobile/download-zip")
@@ -1386,6 +1551,8 @@ async def trim_video_api(req: VideoTrimRequest):
     if not os.path.isfile(in_path):
         raise HTTPException(status_code=404, detail="ملف الفيديو غير موجود")
 
+    check_trim_range(in_path, req.start, req.end)
+
     base = os.path.splitext(os.path.basename(in_path))[0]
     out_name = f"{base}_trimmed.mp4"
     out_path = os.path.join(target_dir, out_name)
@@ -1583,7 +1750,7 @@ async def async_resolve_and_enqueue(
     new_items_list = []
     for entry in resolved_items:
         # Filter if selected_urls provided
-        if selected_urls and entry["url"] not in selected_urls:
+        if selected_urls and entry["url"] not in selected_urls and entry.get("original_url") not in selected_urls:
             continue
 
         item_id = f"item_{uuid.uuid4().hex[:8]}"
@@ -1655,22 +1822,9 @@ async def list_downloads(folder: Optional[str] = None):
     if not os.path.exists(target_dir):
         return {"files": [], "folder": target_dir}
 
-    files = []
-    valid_exts = (".mp3", ".m4a", ".flac", ".wav", ".m4r", ".mp4", ".aac")
     try:
-        for entry in os.scandir(target_dir):
-            if entry.is_file() and entry.name.lower().endswith(valid_exts):
-                stat = entry.stat()
-                size_mb = round(stat.st_size / (1024 * 1024), 2)
-                files.append({
-                    "name": entry.name,
-                    "size_mb": size_mb,
-                    "modified": stat.st_mtime,
-                    "is_video": entry.name.lower().endswith(".mp4"),
-                    "is_ringtone": entry.name.lower().endswith(".m4r")
-                })
-        files.sort(key=lambda x: x["modified"], reverse=True)
-    except Exception as e:
+        files = list_media(target_dir)
+    except OSError as e:
         return {"files": [], "folder": target_dir, "error": str(e)}
 
     return {"files": files, "folder": target_dir}
@@ -1680,9 +1834,9 @@ async def get_audio_file(filename: str, folder: Optional[str] = None):
     cfg = load_config()
     target_dir = os.path.abspath(folder) if folder and folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
     file_path = validate_file_path(target_dir, filename)
-    if not os.path.exists(file_path):
+    if not filename.lower().endswith(MEDIA_EXTS) or not os.path.isfile(file_path):
         raise HTTPException(status_code=404, detail="الملف غير موجود")
-    
+
     media_type = "audio/mpeg"
     if filename.lower().endswith((".m4a", ".m4r")):
         media_type = "audio/mp4"
@@ -1750,7 +1904,7 @@ async def delete_cookies_api():
 # AUTO-UPDATE ENGINE (GITHUB RELEASES)
 # ==========================================
 
-APP_VERSION = "1.5.8"
+APP_VERSION = "1.5.9"
 GITHUB_REPO = "AlAhmedElHamed/Mazekty"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 

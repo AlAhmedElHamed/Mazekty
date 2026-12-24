@@ -45,6 +45,8 @@ Mazekty defaults to **English** and provides real-time instant localization acro
 10. **Theme & Accent Customization**: Dark Glass, OLED Black, and Light Modern modes with 5 vibrant neon accents.
 
 ### 👑 Pro Studio (10 Pro Audio Engineering Tools - 100% Local):
+Search, the studio, transfers (USB, Android, Apple, phone QR) and scheduled downloads open with a serial, entered in **Settings → Mazekty Pro**. Activation works without internet.
+
 1. **Vocal Remover & Karaoke Maker**: Out-of-phase stereo vocal cancellation engine to isolate instruments.
 2. **Pitch & BPM Shifter**: Transpose audio (-6 to +6 semitones) and adjust playback speed (0.5x to 1.8x).
 3. **8D Spatial Audio**: 360-degree rotating binaural surround sound effect for headphones.

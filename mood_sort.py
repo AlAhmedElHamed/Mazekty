@@ -8,7 +8,8 @@ The mood is an estimate. The sound only tells lively songs from quiet ones (abou
 a test set of Arabic pop), so words in the title and the singer weigh more, and every song the
 estimate is not sure about is flagged for the user to check before anything moves.
 
-Songs are only ever renamed within the drive: nothing is copied, overwritten or deleted.
+Songs of the library that are not on the drive yet can be copied straight into these folders.
+Songs on the drive are only ever renamed: nothing is overwritten or deleted.
 """
 
 import array
@@ -26,7 +27,9 @@ from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
 from library_files import AUDIO_EXTS, _artist_of, _open_tags, track_info
 from platform_utils import CURRENT_OS, find_ffmpeg
-from usb_sync import MANIFEST_NAME, PART_SUFFIX, SyncCancelled, SyncError, _candidates, _fold, _is_plain_name
+from usb_sync import (
+    MANIFEST_NAME, PART_SUFFIX, SyncCancelled, SyncError, _candidates, _copy_file, _fold, _is_plain_name, safe_name,
+)
 
 MOODS = ("party", "love", "sad", "calm", "workout", "faith", "mixed")
 RECORD_NAME = ".mazekty-moods.json"
@@ -226,15 +229,20 @@ def _on_disk(rel: str) -> str:
 
 
 def _load_record(root: str) -> Dict[str, Any]:
-    """{"folders": {mood: folder}, "songs": {place now: place before}}, both relative to the drive."""
-    empty: Dict[str, Any] = {"version": 1, "folders": {}, "songs": {}}
+    """{"folders": {mood: folder}, "songs": {place now: place before}}, both relative to the drive.
+
+    "copied" lists the moods whose folders also got songs from the library. Those outlive an undo.
+    """
+    empty: Dict[str, Any] = {"version": 1, "folders": {}, "songs": {}, "copied": []}
     try:
         with open(os.path.join(root, RECORD_NAME), "r", encoding="utf-8") as f:
             raw = json.load(f)
         folders, songs = raw["folders"].items(), raw["songs"].items()
+        copied = [m for m in raw.get("copied", []) if m in MOODS]
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return empty
     empty["folders"] = {m: n for m, n in folders if m in MOODS and _is_plain_name(n)}
+    empty["copied"] = [m for m in copied if m in empty["folders"]]
     # The drive may come from anywhere: only songs, and only places inside it.
     empty["songs"] = {
         _on_disk(a): _on_disk(b) for a, b in songs
@@ -245,7 +253,7 @@ def _load_record(root: str) -> Dict[str, Any]:
 
 def _save_record(root: str, record: Dict[str, Any]) -> None:
     path = os.path.join(root, RECORD_NAME)
-    if not record["songs"]:
+    if not record["songs"] and not record["copied"]:
         try:
             os.remove(path)
         except FileNotFoundError:
@@ -260,8 +268,8 @@ def _save_record(root: str, record: Dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def _songs(root: str) -> Iterator[Tuple[str, int, float]]:
-    """Every song outside system folders and the folders Mazekty syncs: (relative path, size, time)."""
+def _songs(root: str, synced: bool = False) -> Iterator[Tuple[str, int, float]]:
+    """Every song outside system folders and, unless asked, the folders Mazekty syncs: (relative path, size, time)."""
     stack = [""]
     while stack:
         rel = stack.pop()
@@ -270,7 +278,7 @@ def _songs(root: str) -> Iterator[Tuple[str, int, float]]:
                 entries = sorted(it, key=lambda e: e.name.casefold())
         except OSError:
             continue
-        if rel and any(e.name == MANIFEST_NAME for e in entries):
+        if rel and not synced and any(e.name == MANIFEST_NAME for e in entries):
             continue
         for e in entries:
             if e.name.startswith("."):  # hidden, and the "._Song.mp3" leftovers of macOS
@@ -420,13 +428,95 @@ def _lost(root: str, e: OSError) -> None:
         raise SyncError("انقطع الاتصال بالفلاشة أثناء الترتيب. أعد توصيلها وجرّب مرة أخرى.") from e
 
 
-def apply(root: str, moods: Dict[str, str], names: Dict[str, str]) -> Dict[str, Any]:
-    """Moves each song (relative path -> mood) into the folder of its mood."""
+def _check_folders(moods: Dict[str, str], names: Dict[str, str]) -> Set[str]:
+    """The moods in use, once each of them has a valid folder of its own."""
     if any(m not in MOODS for m in moods.values()):
         raise SyncError("مود غير معروف")
     needed = set(moods.values())
     if any(not _is_plain_name(names.get(m)) for m in needed) or len({_fold(names[m]) for m in needed}) < len(needed):
         raise SyncError("أسماء الفولدرات غير صالحة")
+    return needed
+
+
+def _cannot_write(e: OSError) -> SyncError:
+    return SyncError(f"تعذرت الكتابة على الفلاشة: {e.strerror or e}")
+
+
+def _present_folders(root: str, names: Dict[str, str], other_names: Dict[str, List[str]]) -> Dict[str, str]:
+    """names, but with the folder a mood already has on the drive, which may be in another language."""
+    known = _load_record(root)["folders"]
+    there = {_fold(e.name): e.name for e in os.scandir(root) if e.is_dir()}
+    found = {}
+    for mood, name in names.items():
+        options = [known.get(mood), name, *other_names.get(mood, [])]
+        found[mood] = next((there[_fold(o)] for o in options if isinstance(o, str) and _fold(o) in there), name)
+    return found
+
+
+def copy_in(
+    root: str,
+    library: str,
+    moods: Dict[str, str],
+    names: Dict[str, str],
+    other_names: Dict[str, List[str]],
+    progress: Dict[str, Any],
+    cancel: threading.Event,
+) -> Dict[str, Any]:
+    """Copies songs of the library (file name -> mood) into the folders of their moods."""
+    try:
+        names = _present_folders(root, names, other_names)
+        needed = _check_folders(moods, names)
+        result: Dict[str, Any] = {"copied": 0, "copied_bytes": 0, "missing": 0, "failed": [], "cancelled": False}
+        todo = []
+        for name, mood in moods.items():
+            src = os.path.join(library, name)
+            if os.path.basename(name) != name or not name.lower().endswith(AUDIO_EXTS) or not os.path.isfile(src):
+                result["missing"] += 1
+            else:
+                todo.append((src, name, mood, os.path.getsize(src)))
+        total = sum(size for *_, size in todo)
+        free = shutil.disk_usage(root).free
+        if total > free:
+            raise SyncError(f"المساحة مش كفاية: محتاج {total / 2**20:.0f} ميجا والفاضي {free / 2**20:.0f} ميجا. شيل شوية أغاني وجرّب تاني.")
+        progress.update(done=0, total=len(todo), done_bytes=0, total_bytes=total, current="")
+        for mood in {m for _, _, m, _ in todo}:
+            os.makedirs(os.path.join(root, names[mood]), exist_ok=True)
+        # Recorded first, so the folders are known as mood folders even if the drive is pulled out.
+        record = _load_record(root)
+        record["folders"].update({m: names[m] for m in needed})
+        record["copied"] = sorted({*record["copied"], *needed})
+        _save_record(root, record)
+    except OSError as e:
+        _lost(root, e)
+        raise _cannot_write(e) from e
+
+    def on_bytes(n: int) -> None:
+        progress["done_bytes"] += n
+
+    taken: Dict[str, set] = {}
+    for src, name, mood, size in todo:
+        progress["current"] = name
+        before = progress["done_bytes"]
+        try:
+            new = _free_name(root, names[mood], safe_name(name), taken)
+            _copy_file(src, os.path.join(root, new), on_bytes, cancel)
+        except SyncCancelled:
+            result["cancelled"] = True
+            break
+        except OSError as e:
+            _lost(root, e)
+            result["failed"].append({"name": name, "error": e.strerror or str(e)})
+            progress["done_bytes"] = before + size
+        else:
+            result["copied"] += 1
+            result["copied_bytes"] += size
+        progress["done"] += 1
+    return result
+
+
+def apply(root: str, moods: Dict[str, str], names: Dict[str, str]) -> Dict[str, Any]:
+    """Moves each song (relative path -> mood) into the folder of its mood."""
+    needed = _check_folders(moods, names)
     present = {rel for rel, _, _ in _songs(root)}
     record = _load_record(root)
     old_folders = list(record["folders"].values())
@@ -451,7 +541,7 @@ def apply(root: str, moods: Dict[str, str], names: Dict[str, str]) -> Dict[str, 
         _save_record(root, {**record, "songs": {**before, **{new: before.get(rel, rel) for rel, new, _ in todo}}})
     except OSError as e:
         _lost(root, e)
-        raise SyncError(f"تعذرت الكتابة على الفلاشة: {e.strerror or e}") from e
+        raise _cannot_write(e) from e
 
     try:
         for rel, new, mood in todo:
@@ -494,6 +584,8 @@ def undo(root: str) -> Dict[str, Any]:
             result["failed"].append({"name": os.path.basename(now), "error": e.strerror or str(e)})
     _tidy(root, list(record["folders"].values()))
     record["songs"] = left
+    record["copied"] = [m for m in record["copied"] if os.path.isdir(os.path.join(root, record["folders"][m]))]
+    record["folders"] = {m: record["folders"][m] for m in record["copied"]}
     try:
         _save_record(root, record)
     except OSError:

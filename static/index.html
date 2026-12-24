@@ -288,6 +288,10 @@
               <div class="space-bar" id="spaceBar" aria-hidden="true"></div>
               <ul class="space-legend" id="spaceLegend"></ul>
               <div class="drive-songs"><span id="driveSongs"></span><span class="chips" id="driveMoods"></span></div>
+              <div class="missing" id="missingBox" hidden>
+                <span id="missingText" role="status"></span>
+                <button type="button" class="btn primary" id="btnCopyMissing"><svg class="icon"><use href="#i-usb"/></svg><span data-i18n="btn_copy_missing"></span></button>
+              </div>
               <label class="switch" id="moodFoldersLine" hidden><input type="checkbox" id="moodFolders"><span id="moodFoldersText"></span></label>
               <div class="actions">
                 <button type="button" class="btn primary" id="btnSortMoods"><svg class="icon"><use href="#i-sparkle"/></svg><span data-i18n="btn_sort_moods"></span></button>
@@ -302,8 +306,8 @@
 
           <div class="panel" id="moodReview" hidden>
             <div>
-              <h2 data-i18n="mood_review_title"></h2>
-              <p class="muted" data-i18n="mood_review_sub"></p>
+              <h2 id="moodReviewTitle"></h2>
+              <p class="muted" id="moodReviewSub"></p>
             </div>
             <div class="chips" id="moodFilters"></div>
             <div class="rows scroll" id="moodRows"></div>
@@ -311,6 +315,8 @@
             <div class="actions">
               <button type="button" class="btn primary" id="btnApplyMoods"></button>
               <button type="button" class="btn" id="btnMoodBack" data-i18n="btn_cancel"></button>
+              <button type="button" class="btn quiet" id="btnMoodAll" hidden></button>
+              <span class="muted" id="copySize" hidden></span>
             </div>
           </div>
 

@@ -92,6 +92,7 @@ Search, the studio, transfers (USB, Android, Apple, phone QR) and scheduled down
 - Later syncs copy only what is new. Reordering or renaming a playlist renames files instead of copying them again.
 - Songs removed from a playlist can be removed from the drive too, after a confirmation. Mazekty only ever deletes files it copied there itself.
 - Songs that are already somewhere else on the drive are not copied twice, even under another name. The `.m3u` points to the old copy.
+- See how many songs of your library are not on the drive yet, and copy them straight into one folder per mood after a review.
 - See the used and free space on the drive, and sort the songs already on it into one folder per mood. Moods are suggested from the title, singer and beat, you review them first, and one click puts every song back.
 
 ---

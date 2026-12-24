@@ -9,6 +9,7 @@ seconds of extra silence at the start.
 import array
 import math
 import os
+import re
 import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +20,7 @@ from library_files import find_parents, track_info
 from mood_sort import _songs
 from platform_utils import CURRENT_OS, find_ffmpeg
 from song_names import identity, same_song
-from usb_sync import SyncCancelled, _fold, safe_name
+from usb_sync import MANIFEST_NAME, SyncCancelled, _fold, safe_name
 
 RATE = 10                # loudness readings per second
 LISTEN_SECONDS = 150
@@ -143,19 +144,22 @@ def find(
     return [names for names in found.values() if len(names) > 1]
 
 
-def on_drive(drive: str, our_folder: str) -> Callable[[str], Optional[str]]:
-    """A function that finds a song of the library among the drive's other songs.
+def on_drive(drive: str, our_folder: Optional[str]) -> Callable[[str], Optional[str]]:
+    """A function that finds a song of the library on the drive, leaving out our_folder if given.
 
     Goes by name and length only, so nothing has to be listened to: a song it misses is just copied.
     """
-    ours = _fold(safe_name(our_folder, "Mazekty", 80))
+    ours = _fold(safe_name(our_folder, "Mazekty", 80)) if our_folder is not None else None
     songs = []
-    for rel, size, modified in _songs(drive):
-        if _fold(rel.split(os.sep)[0]) == ours:
+    for rel, size, modified in _songs(drive, synced=our_folder is None):
+        top = rel.split(os.sep)[0]
+        if _fold(top) == ours:
             continue
         path = os.path.join(drive, rel)
         info = track_info(path, size, modified)
         name = os.path.basename(rel)
+        if os.path.isfile(os.path.join(drive, top, MANIFEST_NAME)):
+            name = re.sub(r"^\d{2,} - ", "", name)  # Synced playlists number their songs.
         songs.append((path, _fold(name), size, info["duration"], identity(os.path.splitext(name)[0], info["artist"])))
 
     def find_song(src: str) -> Optional[str]:

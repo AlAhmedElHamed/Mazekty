@@ -775,3 +775,92 @@ def test_phone_reads_playlists_but_cannot_change_them(pro):
     assert p.get(f"/api/mobile/download-zip?playlist={pl['id']}").content[:2] == b"PK"
     for method, url in (("post", "/api/playlists"), ("post", "/api/playlists/favorite"), ("post", "/api/library/moods"), ("post", "/api/library/duplicates/clean")):
         assert getattr(p, method)(url, json={}).status_code == 403
+
+
+# --- Songs of the library that are not on the drive yet ---
+
+def missing(drive):
+    return drive.pc.post("/api/sync/moods/missing", json={"drive_path": drive.path}).json()
+
+
+def copy_moods(drive, moods, **more):
+    body = {"drive_path": drive.path, "moods": moods, "names": MOOD_FOLDERS, **more}
+    assert drive.pc.post("/api/sync/moods/copy", json=body).status_code == 200
+    return wait_for(drive, "/api/sync/moods/status")
+
+
+def test_missing_songs_are_copied_into_mood_folders(app, drive):
+    app.song("a.mp3", "b.mp3", "c.mp3", "a_trimmed.mp3", "clip.mp4", "ring.m4r")
+    drive.add("b.mp3")
+    (drive.root / "Old").mkdir()
+    (drive.root / "Old" / "b.mp3").write_bytes((app.songs / "b.mp3").read_bytes())
+    assert missing(drive) == {"count": 2, "bytes": sum((app.songs / n).stat().st_size for n in ("a.mp3", "c.mp3"))}
+
+    job = copy_moods(drive, {"a.mp3": "sad", "c.mp3": "party"}, changed=["a.mp3"])
+    assert (job["result"]["copied"], job["result"]["failed"]) == (2, [])
+    assert {"Sad/a.mp3", "Party/c.mp3", "b.mp3", "Old/b.mp3"} <= set(drive.files())
+    assert missing(drive)["count"] == 0
+    info = drive.pc.post("/api/sync/moods/overview", json={"drive_path": drive.path}).json()
+    assert info["moods"] == {"sad": 1, "party": 1} and info["can_undo"] == 0
+    assert drive.pc.get("/api/downloads").json()["files"] and server._load_mood_choices()  # The pick is remembered
+
+
+def test_songs_from_a_synced_playlist_are_not_missing(app, drive):
+    app.song("a.mp3", "b.mp3")
+    pl = drive.pc.post("/api/playlists", json={"name": "P"}).json()["playlist"]
+    drive.pc.post(f"/api/playlists/{pl['id']}/tracks", json={"tracks": ["a.mp3"]})
+    drive.pc.post("/api/sync/usb-drive", json={"drive_path": drive.path, "playlist_ids": [pl["id"]], "preserve_order": True})
+    wait_for(drive, "/api/sync/usb-drive/status")
+    assert any(f.endswith("01 - a.mp3") for f in drive.files())
+    assert missing(drive)["count"] == 1
+
+
+def test_copy_joins_a_mood_folder_named_in_another_language(app, drive):
+    app.song("a.mp3")
+    drive.add("حزين/a.mp3")  # Another song with the same name
+    copy_moods(drive, {"a.mp3": "sad"}, other_names={"sad": ["Sad", "حزين"]})
+    assert drive.files() == [".mazekty-moods.json", "حزين/a (2).mp3", "حزين/a.mp3"]
+    assert (drive.root / "حزين" / "a.mp3").read_bytes() == "حزين/a.mp3".encode()
+
+
+def test_undo_keeps_copied_songs(app, drive):
+    app.song("a.mp3")
+    drive.add("old.mp3")
+    copy_moods(drive, {"a.mp3": "sad"})
+    apply_moods(drive, {"old.mp3": "sad"})
+    assert drive.pc.post("/api/sync/moods/undo", json={"drive_path": drive.path}).json()["moved"] == 1
+    assert drive.files() == [".mazekty-moods.json", "Sad/a.mp3", "old.mp3"]
+
+
+def test_copy_refuses_bad_requests(app, drive, monkeypatch):
+    app.song("a.mp3")
+    (app.songs.parent / "secret.mp3").write_bytes(b"x")
+    assert copy_moods(drive, {"../secret.mp3": "sad"})["result"]["missing"] == 1
+    assert copy_moods(drive, {"a.mp3": "angry"})["state"] == "error"
+    assert copy_moods(drive, {"a.mp3": "sad"}, names={"sad": "../up"})["state"] == "error"
+    monkeypatch.setattr(mood_sort.shutil, "disk_usage", lambda p: SimpleNamespace(total=9, used=9, free=0))
+    assert copy_moods(drive, {"a.mp3": "sad"})["state"] == "error"
+    assert not [f for f in drive.files() if f.endswith(".mp3")]
+
+
+def test_copy_can_be_stopped_without_half_songs(app, drive, monkeypatch):
+    app.song("a.mp3", "b.mp3")
+    real = mood_sort._copy_file
+
+    def one_then_stop(*args):
+        real(*args)
+        server.mood_cancel.set()
+    monkeypatch.setattr(mood_sort, "_copy_file", one_then_stop)
+    result = copy_moods(drive, {"a.mp3": "sad", "b.mp3": "sad"})["result"]
+    assert result["cancelled"] and result["copied"] == 1
+    assert [f for f in drive.files() if "json" not in f] == ["Sad/a.mp3"]
+
+
+@needs_ffmpeg
+def test_missing_songs_get_a_mood_first(app, drive):
+    tone(app.songs / "Habibi.mp3", (300, 0.7))
+    drive.pc.post("/api/sync/moods/missing/scan", json={"drive_path": drive.path})
+    result = wait_for(drive, "/api/sync/moods/status")["result"]
+    assert result["copy"] and [(s["name"], s["mood"], s["size"] > 0) for s in result["songs"]] == [("Habibi.mp3", "love", True)]
+    assert drive.files() == []
+    assert drive.pc.get("/api/downloads").json()["files"][0]["mood"] == "love"

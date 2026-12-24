@@ -1,6 +1,7 @@
 import os
 import sys
 import re
+import shutil
 import time
 import json
 import uuid
@@ -1855,6 +1856,7 @@ class MoodApplyRequest(BaseModel):
     moods: Dict[str, str]  # song's place on the drive -> mood
     names: Dict[str, str]  # mood -> folder name
     changed: List[str] = []  # the songs whose mood the user picked
+    other_names: Dict[str, List[str]] = {}  # mood -> what its folder is called in other languages
 
 def _mood_choices_file() -> str:
     return os.path.join(os.path.dirname(CONFIG_FILE), "moods.json")
@@ -1894,28 +1896,33 @@ async def drive_overview(req: MoodRequest):
     """Used and free space, and how the songs on the drive are arranged."""
     return await _on_drive(req.drive_path, mood_sort.overview)
 
-def _run_mood_scan(root: str, include_folders: bool) -> None:
-    try:
-        songs = mood_sort.scan(root, include_folders, _load_mood_choices(), mood_job, mood_cancel)
-        mood_job.update(state="done", result={"drive_path": root, "songs": songs})
-    except mood_sort.SyncCancelled:
-        mood_job.update(state="cancelled")
-    except SyncError as e:
-        mood_job.update(state="error", message=str(e))
-    except Exception as e:
-        traceback.print_exc()
-        mood_job.update(state="error", message=str(e))
+def _start_mood_job(kind: str, work) -> Dict[str, str]:
+    """Runs work() in the background. Follow it at /status."""
+    _refuse_while_drive_is_busy()
+    mood_job.clear()
+    mood_job.update(state="running", kind=kind, done=0, total=0, current="")
+    mood_cancel.clear()
+
+    def run():
+        try:
+            mood_job.update(state="done", result=work())
+        except mood_sort.SyncCancelled:
+            mood_job.update(state="cancelled")
+        except Exception as e:
+            if not isinstance(e, SyncError):
+                traceback.print_exc()
+            mood_job.update(state="error", message=str(e))
+
+    threading.Thread(target=run, daemon=True).start()
+    return {"status": "started"}
 
 @app.post("/api/sync/moods/scan")
 async def start_mood_scan(req: MoodRequest):
     """Suggests a mood for every song on the drive. Changes nothing. Poll /status."""
     root = await _on_drive(req.drive_path, lambda root: root)
-    _refuse_while_drive_is_busy()
-    mood_job.clear()
-    mood_job.update(state="running", done=0, total=0, current="")
-    mood_cancel.clear()
-    threading.Thread(target=_run_mood_scan, args=(root, req.include_folders), daemon=True).start()
-    return {"status": "started"}
+    return _start_mood_job("scan", lambda: {
+        "drive_path": root, "songs": mood_sort.scan(root, req.include_folders, _load_mood_choices(), mood_job, mood_cancel)
+    })
 
 @app.get("/api/sync/moods/status")
 async def mood_scan_status():
@@ -1925,6 +1932,63 @@ async def mood_scan_status():
 async def cancel_mood_scan():
     mood_cancel.set()
     return {"status": "cancelling"}
+
+def _songs_not_on(root: str) -> List[Dict[str, Any]]:
+    """The songs of the library that are nowhere on the drive. Edited copies and ringtones are left out."""
+    folder = _resolve_target_folder(None)
+    if not os.path.isdir(folder):
+        return []
+    find = duplicates.on_drive(root, None)
+    songs = []
+    for f in _with_moods(list_media(folder)):
+        path = os.path.join(folder, f["name"])
+        if f["name"].lower().endswith(mood_sort.AUDIO_EXTS) and not f["is_ringtone"] and not f["parent"] and not find(path):
+            songs.append({**f, "size": os.path.getsize(path)})
+    return songs
+
+@app.post("/api/sync/moods/missing")
+async def songs_missing_on_drive(req: MoodRequest):
+    """How many songs of the library are not on the drive yet."""
+    songs = await _on_drive(req.drive_path, _songs_not_on)
+    return {"count": len(songs), "bytes": sum(s["size"] for s in songs)}
+
+@app.post("/api/sync/moods/missing/scan")
+async def scan_missing_songs(req: MoodRequest):
+    """Suggests a mood for every song of the library that is not on the drive. Changes nothing."""
+    root = await _on_drive(req.drive_path, lambda root: root)
+
+    def work():
+        songs = _songs_not_on(root)
+        unheard = {s["name"] for s in songs if not s["mood"]}
+        heard = mood_sort.scan(_resolve_target_folder(None), False, {}, mood_job, mood_cancel, only=unheard) if unheard else []
+        moods = {s["name"]: [s["mood"], s["sure"]] for s in heard}
+        if moods:
+            _write_json(_library_moods_file(), {**_load_library_moods(), **{mood_sort.choice_key(n): m for n, m in moods.items()}})
+        result = []
+        for s in songs:
+            mood, sure = moods.get(s["name"]) or (s["mood"], s["mood_sure"])
+            if mood:
+                result.append({"path": s["name"], "name": s["name"], "artist": s["artist"], "size": s["size"], "mood": mood, "sure": sure, "placed": False})
+        return {"drive_path": root, "songs": result, "copy": True, "free": shutil.disk_usage(root).free}
+    return _start_mood_job("scan", work)
+
+def _remember_picks(req: MoodApplyRequest) -> None:
+    try:
+        _save_mood_choices({mood_sort.choice_key(os.path.basename(p)): req.moods[p] for p in req.changed if p in req.moods})
+    except OSError as e:
+        print(f"Could not save mood choices: {e}")
+
+@app.post("/api/sync/moods/copy")
+async def copy_songs_by_mood(req: MoodApplyRequest):
+    """Copies songs of the library into the mood folders of the drive."""
+    root = await _on_drive(req.drive_path, lambda root: root)
+    folder = _resolve_target_folder(None)
+
+    def work():
+        result = mood_sort.copy_in(root, folder, req.moods, req.names, req.other_names, mood_job, mood_cancel)
+        _remember_picks(req)
+        return result
+    return _start_mood_job("copy", work)
 
 async def _change_drive(drive_path: str, work):
     _refuse_while_drive_is_busy()
@@ -1940,10 +2004,7 @@ async def _change_drive(drive_path: str, work):
 async def apply_moods(req: MoodApplyRequest):
     """Moves the songs into one folder per mood. Nothing is overwritten or deleted."""
     result = await _change_drive(req.drive_path, lambda root: mood_sort.apply(root, req.moods, req.names))
-    try:
-        _save_mood_choices({mood_sort.choice_key(os.path.basename(p)): req.moods[p] for p in req.changed if p in req.moods})
-    except OSError as e:
-        print(f"Could not save mood choices: {e}")
+    _remember_picks(req)
     return result
 
 @app.post("/api/sync/moods/undo")

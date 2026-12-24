@@ -133,7 +133,7 @@ def main():
                 width=1120,
                 height=860,
                 min_size=(850, 650),
-                background_color="#070a12",
+                background_color="#0b1b20",
                 text_select=True,
                 confirm_close=False
             )

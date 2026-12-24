@@ -1,7 +1,11 @@
 import asyncio
+import json
 import os
 import shutil
+import subprocess
 import sys
+import time
+from types import SimpleNamespace
 
 import pytest
 from fastapi import WebSocketDisconnect
@@ -9,10 +13,17 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import android_sync
 import library_files
+import mood_sort
+import platform_utils
 import pro_license
 import server
+import song_names
 from library_files import LibraryError, find_parents, rename_media
+
+FFMPEG = shutil.which(platform_utils.find_ffmpeg())
+needs_ffmpeg = pytest.mark.skipif(not FFMPEG, reason="ffmpeg is not installed")
 
 SECRET = bytes(range(32))
 SERIAL = pro_license.make_serial(SECRET, 0x3F2A91C0)
@@ -214,3 +225,553 @@ def test_trim_refuses_an_end_before_the_start(pro):
     for path, name in (("/api/trim", "a.mp3"), ("/api/video/trim", "v.mp4")):
         for start, end in ((9, 5), (5, 5), (-1, 5)):
             assert pro.pc.post(path, json={"filename": name, "start": start, "end": end}).status_code == 400
+
+
+# --- Covers, song details and saved choices ---
+
+def tagged_mp3(path, artist, picture):
+    from mutagen.id3 import APIC, ID3, TPE1
+    path.write_bytes((b"\xff\xfb\x90\x00" + b"\0" * 413) * 80)  # About two silent seconds.
+    tags = ID3()
+    tags.add(TPE1(encoding=3, text=artist))
+    if picture:
+        tags.add(APIC(encoding=3, mime="image/png", type=3, data=picture))
+    tags.save(path)
+
+
+def test_songs_carry_artist_length_and_cover(app):
+    tagged_mp3(app.songs / "tagged.mp3", "منير", b"\x89PNG-picture")
+    app.song("broken.mp3")
+    files = {f["name"]: f for f in app.pc.get("/api/downloads").json()["files"]}
+    assert files["tagged.mp3"]["artist"] == "منير"
+    assert files["tagged.mp3"]["has_cover"] is True
+    assert 1 < files["tagged.mp3"]["duration"] < 4
+    assert files["broken.mp3"]["has_cover"] is False
+
+    cover = app.pc.get("/api/cover/tagged.mp3")
+    assert cover.status_code == 200 and cover.content == b"\x89PNG-picture"
+    assert cover.headers["content-type"] == "image/png"
+    for name in ("broken.mp3", "missing.mp3", "..%2Fconfig.json"):
+        assert app.pc.get(f"/api/cover/{name}").status_code == 404
+
+
+def test_changed_cover_is_noticed(app):
+    song = app.songs / "a.mp3"
+    tagged_mp3(song, "x", None)
+    assert app.pc.get("/api/downloads").json()["files"][0]["has_cover"] is False
+    tagged_mp3(song, "x", b"\x89PNG-new")
+    assert app.pc.get("/api/downloads").json()["files"][0]["has_cover"] is True
+
+
+def test_phone_sees_covers_of_the_library_only(pro, tmp_path):
+    tagged_mp3(pro.songs / "a.mp3", "x", b"\x89PNG-a")
+    (tmp_path / "secret").mkdir()
+    tagged_mp3(tmp_path / "secret" / "b.mp3", "x", b"\x89PNG-b")
+    p = phone(pro)
+    assert p.get("/api/cover/a.mp3").status_code == 403
+    p.get("/mobile?" + pro.pc.get("/api/mobile/info").json()["mobile_url"].split("?")[1])
+    assert p.get("/api/cover/a.mp3").content == b"\x89PNG-a"
+    assert p.get("/api/cover/b.mp3", params={"folder": str(tmp_path / "secret")}).status_code == 403
+
+
+def test_choices_are_kept(app):
+    app.pc.post("/api/config", json={"ui_prefs": {"format": "flac", "volume": 40}})
+    app.pc.post("/api/config", json={"theme_mode": "light"})
+    config = app.pc.get("/api/config").json()
+    assert config["ui_prefs"] == {"format": "flac", "volume": 40}
+    assert config["theme_mode"] == "light"
+
+
+# --- The page ---
+
+def test_page_loads_only_files_that_exist(pro):
+    import re
+    page = pro.pc.get("/").text
+    paths = re.findall(r'(?:src|href)="(/[^"#]+)"', page)
+    assert "/js/app.js" in paths and "/style.css" in paths
+    for path in paths:
+        assert pro.pc.get(path).status_code == 200, path
+
+
+def test_page_and_scripts_agree_on_ids(app):
+    import glob
+    import re
+    static = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
+    page = open(os.path.join(static, "index.html"), encoding="utf-8").read()
+    ids = re.findall(r'\bid="([^"]+)"', page)
+    assert len(ids) == len(set(ids))
+    for script in glob.glob(os.path.join(static, "js", "*.js")):
+        used = re.findall(r"\$\(['\"]#([\w-]+)", open(script, encoding="utf-8").read())
+        assert set(used) <= set(ids), (script, set(used) - set(ids))
+
+
+# --- Sorting a flash drive by mood ---
+
+MOOD_FOLDERS = {m: m.title() for m in mood_sort.MOODS}
+
+
+@pytest.fixture
+def drive(pro, tmp_path):
+    root = tmp_path / "drive"
+    root.mkdir()
+
+    def add(*names):
+        for n in names:
+            (root / n).parent.mkdir(parents=True, exist_ok=True)
+            (root / n).write_bytes(n.encode())
+    root_files = lambda: sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
+    return SimpleNamespace(root=root, add=add, files=root_files, pc=pro.pc, path=str(root))
+
+
+def apply_moods(drive, moods, **more):
+    return drive.pc.post("/api/sync/moods/apply", json={"drive_path": drive.path, "moods": moods, "names": MOOD_FOLDERS, **more})
+
+
+@pytest.mark.parametrize("title, mood", [
+    ("Garh Tany", "sad"), ("إليسا - تعبت منك", "sad"), ("Fadel Shaker - Ya Ghayeb", "sad"),
+    ("Habiby Ya Omry", "love"), ("Elissa - Bastanak", "love"), ("BETEWHASHEINY", "love"),
+    ("Nancy Ajram - Ya Tabtab", "party"), ("مهرجان بنت الجيران", "party"),
+    ("سورة البقرة", "faith"), ("10 MIN ARMS WORKOUT", "workout"),
+])
+def test_mood_from_the_title(title, mood):
+    assert mood_sort.judge(title, 200, 0.0)[0] == mood
+
+
+def test_mood_ignores_lookalike_names():
+    assert "sad" not in mood_sort.words_score("Ragheb Alama - Tab Leh")
+    assert "sad" not in mood_sort.words_score("Ahmed Saad - Wahachitni Eyounak")
+    assert mood_sort.judge("Whatever", 3600, 0.0) == ("mixed", True)
+    assert not mood_sort.judge("Whatever", 200, None)[1]  # Nothing heard, nothing known
+
+
+def test_sorting_and_undo_bring_every_file_back(drive):
+    drive.add("a.mp3", "b.mp3", "notes.txt", "._a.mp3", "Android/data/x.mp3", "Mazekty/L/01 - s.mp3", "Mazekty/.mazekty-sync.json", "Party/a.mp3")
+    before = {n: (drive.root / n).read_bytes() for n in drive.files()}
+    info = drive.pc.post("/api/sync/moods/overview", json={"drive_path": drive.path}).json()
+    assert (info["songs"], info["loose"], info["in_folders"], info["can_undo"]) == (3, 2, 1, 0)
+
+    assert apply_moods(drive, {"a.mp3": "party", "b.mp3": "sad"}).json()["moved"] == 2
+    assert (drive.root / "Party/a.mp3").read_bytes() == b"Party/a.mp3"  # Not overwritten
+    assert (drive.root / "Party/a (2).mp3").read_bytes() == b"a.mp3"
+    assert (drive.root / "Sad/b.mp3").exists()
+
+    assert apply_moods(drive, {os.path.join("Sad", "b.mp3"): "love"}).json()["moved"] == 1
+    assert not (drive.root / "Sad").exists()
+    result = drive.pc.post("/api/sync/moods/undo", json={"drive_path": drive.path}).json()
+    assert result == {"moved": 2, "failed": []}
+    assert {n: (drive.root / n).read_bytes() for n in drive.files()} == before
+
+
+def test_a_drive_pulled_halfway_can_be_undone(drive, monkeypatch):
+    drive.add("a.mp3", "b.mp3", "c.mp3")
+    real, calls = mood_sort._rename, []
+
+    def pulled(*args):
+        calls.append(args)
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+        real(*args)
+    monkeypatch.setattr(mood_sort, "_rename", pulled)
+    monkeypatch.setattr(mood_sort, "_tidy", lambda *a: (_ for _ in ()).throw(OSError()))  # The closing save is lost too
+    with pytest.raises(KeyboardInterrupt):
+        mood_sort.apply(drive.path, dict.fromkeys(["a.mp3", "b.mp3", "c.mp3"], "calm"), MOOD_FOLDERS)
+    monkeypatch.undo()
+    assert drive.files() == [".mazekty-moods.json", "Calm/a.mp3", "b.mp3", "c.mp3"]
+    assert mood_sort.undo(drive.path)["moved"] == 1
+    assert drive.files() == ["a.mp3", "b.mp3", "c.mp3"]
+
+
+def test_a_forged_record_cannot_reach_outside_the_drive(drive, tmp_path):
+    (tmp_path / "outside.mp3").write_bytes(b"mine")
+    drive.add("a.mp3")
+    songs = {"../outside.mp3": "stolen.mp3", "a.mp3": "../planted.mp3", str(tmp_path / "outside.mp3"): "x.mp3"}
+    (drive.root / ".mazekty-moods.json").write_text(json.dumps({"folders": {"sad": "../x"}, "songs": songs}), encoding="utf-8")
+    assert mood_sort.undo(drive.path)["moved"] == 0
+    assert (tmp_path / "outside.mp3").exists() and not (tmp_path / "planted.mp3").exists()
+
+
+def test_sorting_refuses_bad_requests(drive, app):
+    drive.add("a.mp3")
+    assert apply_moods(drive, {"a.mp3": "angry"}).status_code == 400
+    assert apply_moods(drive, {"a.mp3": "sad"}, names={"sad": "../up"}).status_code == 400
+    assert apply_moods(drive, {"a.mp3": "sad"}, drive_path=str(app.songs)).status_code == 400
+    assert apply_moods(drive, {"a.mp3": "sad"}, drive_path=str(app.songs.parent)).status_code == 400
+    assert apply_moods(drive, {"../songs/x.mp3": "sad"}).json()["missing"] == 1
+    assert drive.files() == ["a.mp3"]
+
+
+def test_scan_remembers_the_users_pick(drive, monkeypatch):
+    monkeypatch.setattr(mood_sort, "energy", lambda path, duration: 0.0)
+    drive.add("Habiby.mp3", "Album/Garh.mp3")
+
+    def scan(**more):
+        assert drive.pc.post("/api/sync/moods/scan", json={"drive_path": drive.path, **more}).status_code == 200
+        for _ in range(200):
+            job = drive.pc.get("/api/sync/moods/status").json()
+            if job["state"] != "running":
+                return {s["name"]: s["mood"] for s in job["result"]["songs"]}
+            time.sleep(0.01)
+    assert scan() == {"Habiby.mp3": "love"}
+    assert scan(include_folders=True) == {"Habiby.mp3": "love", "Garh.mp3": "sad"}
+    apply_moods(drive, {"Habiby.mp3": "party"}, changed=["Habiby.mp3"])
+    drive.pc.post("/api/sync/moods/undo", json={"drive_path": drive.path})
+    assert scan() == {"Habiby.mp3": "party"}
+
+
+def test_energy_tells_a_beat_from_a_hum(tmp_path):
+    ffmpeg = platform_utils.find_ffmpeg()
+    if not shutil.which(ffmpeg):
+        pytest.skip("ffmpeg is not installed")
+    beat = "aevalsrc='(sin(2*PI*70*t)+0.5*random(0))*exp(-12*mod(t,0.5))':d=20"
+    hum = "sine=frequency=300:duration=20,volume=0.3"
+    levels = []
+    for i, source in enumerate((beat, hum)):
+        path = str(tmp_path / f"{i}.wav")
+        subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", source, path], check=True, stdin=subprocess.DEVNULL)
+        levels.append(mood_sort.energy(path, 20))
+    assert levels[0] > 0.5 > -0.5 > levels[1]
+
+
+# --- Names and repeated songs ---
+
+@pytest.mark.parametrize("raw, latin, arabic", [
+    ("Nancy Ajram - Ya Tabtab (Official Music Video) ⧸ نانسي عجرم - يا طبطب", "Nancy Ajram - Ya Tabtab", "نانسي عجرم - يا طبطب"),
+    ("Amr Diab - Nour El Ein ｜ Official Music Video - HD Version ｜ عمرو دياب - نور العين", "Amr Diab - Nour El Ein", "عمرو دياب - نور العين"),
+    ("Elissa ... Faker ｜ اليسا ... فاكر", "Elissa - Faker", "اليسا - فاكر"),
+    ("Sherine - Sabry Aalil (Music Video) ｜ (شيرين - صبري قليل (فيديو كليب", "Sherine - Sabry Aalil", "شيرين - صبري قليل"),
+    ("Coldplay - Yellow (Live in Paris)", "Coldplay - Yellow (Live in Paris)", "Coldplay - Yellow (Live in Paris)"),
+    ("Radiohead - Video", "Radiohead - Video", "Radiohead - Video"),
+    ("(Official Video)", "(Official Video)", "(Official Video)"),
+])
+def test_clean_names(raw, latin, arabic):
+    assert song_names.clean_name(raw).full == latin
+    assert song_names.clean_name(raw, "arabic").full == arabic
+    assert song_names.clean_name(raw, "original").full == raw
+
+
+def test_same_song_under_another_name():
+    def same(a, b, x, y):
+        return song_names.same_song(song_names.identity(a), song_names.identity(b), x, y)
+    assert same("Tamer Hosny - Kol Marra", "تامر حسني - كل مرة", 200, 202)
+    assert not same("Tamer Hosny - Kol Marra", "تامر حسني - كل مرة", 200, 260)
+    assert not same("Tamer Hosny - Kol Marra", "Tamer Hosny - Kol Marra (Remix)", 200, 200)
+    assert not same("Amr Diab - Habibi", "Tamer Hosny - Habibi", 200, 200)
+
+
+def tone(path, *notes, seconds=40, title=None, extra=()):
+    """A tune whose loudness moves in its own way."""
+    beat = "+".join(f"0.3*sin(2*PI*{f}*t)*gt(sin(2*PI*{r}*t+sin({r}*t)),0.4)" for f, r in notes)
+    tags = ["-metadata", f"title={title}"] if title else []
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", f"aevalsrc='{beat}':d={seconds}", *extra, *tags, str(path)], check=True)
+
+
+def wait_for(app, url):
+    for _ in range(200):
+        job = app.pc.get(url).json()
+        if job["state"] != "running":
+            return job
+        time.sleep(0.05)
+    raise AssertionError("still running")
+
+
+@needs_ffmpeg
+def test_duplicates_are_found_by_sound_and_cleaned(app, monkeypatch):
+    tone(app.songs / "Kol Marra.mp3", (300, 0.7), (500, 1.1))
+    tone(app.songs / "Tamer Hosny - Kol Marra.mp3", (300, 0.7), (500, 1.1), extra=("-af", "volume=0.4,adelay=1000", "-b:a", "64k"))
+    tone(app.songs / "Other.mp3", (300, 0.43), (700, 1.9))
+    pl = app.pc.post("/api/playlists", json={"name": "P"}).json()["playlist"]
+    app.pc.post(f"/api/playlists/{pl['id']}/tracks", json={"tracks": ["Kol Marra.mp3", "Other.mp3"]})
+    assert app.pc.post("/api/library/duplicates").status_code == 200
+    groups = wait_for(app, "/api/library/job")["result"]["groups"]
+    assert [sorted(g) for g in groups] == [["Kol Marra.mp3", "Tamer Hosny - Kol Marra.mp3"]]
+    assert groups[0][0] == "Kol Marra.mp3"  # The one in a playlist
+
+    monkeypatch.setattr(server, "trash_media", lambda folder, name: os.remove(os.path.join(folder, name)))
+    both = {"keep": "Tamer Hosny - Kol Marra.mp3", "remove": ["Tamer Hosny - Kol Marra.mp3"]}
+    assert app.pc.post("/api/library/duplicates/clean", json={"groups": [both]}).status_code == 400
+    done = app.pc.post("/api/library/duplicates/clean", json={"groups": [{"keep": "Tamer Hosny - Kol Marra.mp3", "remove": ["Kol Marra.mp3"]}]}).json()
+    assert done["deleted"] == ["Kol Marra.mp3"]
+    assert app.pc.get("/api/playlists").json()["playlists"][0]["tracks"] == ["Tamer Hosny - Kol Marra.mp3", "Other.mp3"]
+
+
+# --- Queue: kept, scheduled, playlists ---
+
+def restart(monkeypatch):
+    """What a new start of the app sees: the files, nothing from memory."""
+    monkeypatch.setattr(server, "all_items", {})
+    monkeypatch.setattr(server, "waiting", {})
+    monkeypatch.setattr(server, "waiting_tasks", {})
+    monkeypatch.setattr(server, "download_queue", asyncio.Queue())
+    monkeypatch.setattr(server, "session_stats", dict.fromkeys(server.session_stats, 0))
+
+
+ENTRIES = [
+    {"url": f"https://y/{n}", "title": f"Singer - {n}", "is_playlist": True, "is_channel": False, "duration": None,
+     "playlist_title": "Summer", "playlist_url": "https://www.youtube.com/playlist?list=PL1", "playlist_index": i, "playlist_total": 3}
+    for i, n in enumerate(["One", "Two", "Three"], 1)
+]
+
+
+@pytest.fixture
+def queue(app, monkeypatch):
+    restart(monkeypatch)
+    monkeypatch.setattr(server.downloader_instance, "resolve_urls", lambda text: [dict(e) for e in ENTRIES])
+    return app
+
+
+def test_queue_survives_a_restart(queue, monkeypatch):
+    async def first():
+        await server.resolve_and_enqueue(server.DownloadRequest(urls="x", folder=str(queue.songs)))
+        ids = list(server.all_items)
+        server.all_items[ids[0]]["status"] = "completed"
+        server.all_items[ids[1]]["status"] = "downloading"
+        server.save_queue()
+    asyncio.run(first())
+    restart(monkeypatch)
+
+    async def second():
+        server.restore_queue()
+        return [server.download_queue.get_nowait()["title"] for _ in range(server.download_queue.qsize())]
+    assert asyncio.run(second()) == ["Singer - Two", "Singer - Three"]
+
+
+def test_schedule_survives_a_restart_and_can_be_cancelled(queue, monkeypatch):
+    async def first():
+        request = server.DownloadRequest(urls="https://y/1").model_dump()
+        server._wait_then_download("later_a", {"due": time.time() + 900, "later": True, "request": request})
+        server._wait_then_download("later_b", {"due": time.time() + 0.05, "later": True, "request": request})
+        for task in server.waiting_tasks.values():
+            task.cancel()
+        await asyncio.sleep(0)
+    asyncio.run(first())
+    restart(monkeypatch)
+
+    async def second():
+        await asyncio.sleep(0.1)
+        server.restore_queue()
+        await asyncio.sleep(0.3)
+        assert server.download_queue.qsize() == 3  # The time that passed while the app was closed
+        assert [e["id"] for e in server.scheduled_list()] == ["later_a"]
+        await server.cancel_scheduled_download("later_a")
+        assert server.scheduled_list() == []
+    asyncio.run(second())
+    saved = json.load(open(server._queue_file(), encoding="utf-8"))
+    assert saved["waiting"] == {}
+
+
+def test_a_broken_queue_file_does_not_stop_the_app(queue):
+    for text in ("", "[]", '{"items": 3}', '{"items": [{"id": 1}], "waiting": {}}', '{"items": [], "waiting": {"a": {"due": 1, "request": {}}}}'):
+        open(server._queue_file(), "w", encoding="utf-8").write(text)
+        server.restore_queue()
+    assert server.all_items == {}
+
+
+def test_youtube_playlist_becomes_a_playlist_in_its_order(queue):
+    async def run():
+        request = server.DownloadRequest(urls="x", folder=str(queue.songs))
+        await server.resolve_and_enqueue(request)
+        items = list(server.all_items.values())
+        for i in (2, 0, 1):
+            await server._add_to_source_playlist(items[i], f"{i + 1}.mp3")
+        await server.resolve_and_enqueue(request)  # The same link again
+        await server.resolve_and_enqueue(request.model_copy(update={"make_playlist": False}))
+        assert list(server.all_items.values())[-1]["playlist_id"] is None
+    asyncio.run(run())
+    playlists = server.load_playlists()
+    assert [(p["name"], p["tracks"]) for p in playlists] == [("Summer", ["1.mp3", "2.mp3", "3.mp3"])]
+
+
+def test_only_the_chosen_songs_are_queued(queue):
+    asyncio.run(server.resolve_and_enqueue(server.DownloadRequest(urls="x", selected_urls=["https://y/Two"])))
+    assert [i["title"] for i in server.all_items.values()] == ["Singer - Two"]
+
+
+def run_worker(monkeypatch, download, item):
+    monkeypatch.setattr(server.downloader_instance, "download_item", download)
+
+    async def run():
+        monkeypatch.setattr(server, "queue_resume_event", asyncio.Event())
+        server.queue_resume_event.set()
+        monkeypatch.setattr(server, "download_queue", asyncio.Queue())
+        server.main_event_loop = asyncio.get_running_loop()
+        server.all_items[item["id"]] = item
+        await server.download_queue.put(item)
+        worker = asyncio.create_task(server.queue_worker())
+        await asyncio.wait_for(server.download_queue.join(), 10)
+        worker.cancel()
+    asyncio.run(run())
+
+
+def test_cancel_stops_a_running_download(queue, monkeypatch):
+    part = queue.songs / "a.webm.part"
+    part.write_bytes(b"x")
+
+    def download(progress_hook, **kw):
+        progress_hook({"status": "downloading", "tmpfilename": str(part)})
+        server.cancelled_item_ids.add("i1")
+        progress_hook({"status": "downloading", "tmpfilename": str(part)})
+        raise AssertionError("went on")
+    item = {"id": "i1", "url": "u", "title": "A", "folder": str(queue.songs), "status": "queued"}
+    run_worker(monkeypatch, download, item)
+    assert item["status"] == "cancelled" and not part.exists()
+
+
+@needs_ffmpeg
+def test_a_song_under_another_name_is_not_downloaded_again(queue, monkeypatch):
+    tone(queue.songs / "تامر حسني - كل مرة.mp3", (300, 0.7), seconds=30)
+    calls = []
+
+    def download(**kw):
+        calls.append(kw["force"])
+        return {"file_name": "new.mp3", "title": "x"}
+    item = {"id": "i1", "url": "u", "title": "Tamer Hosny - Kol Marra (Official Video)", "duration": 31, "audio_format": "mp3",
+            "folder": str(queue.songs), "status": "queued"}
+    run_worker(monkeypatch, download, item)
+    assert item["status"] == "skipped" and item["existing_file"] == "تامر حسني - كل مرة.mp3" and not calls
+    run_worker(monkeypatch, download, {**item, "force": True})
+    assert calls == [True]
+
+
+# --- Library: favourites, moods, many at once ---
+
+def test_favourites_follow_a_rename(app):
+    app.song("a.mp3", "b.mp3")
+    for name in ("a.mp3", "b.mp3"):
+        app.pc.post("/api/playlists/favorite", json={"filename": name, "on": True, "name": "Fav"})
+    app.pc.post("/api/playlists/favorite", json={"filename": "b.mp3", "on": False})
+    app.pc.post("/api/library/rename", json={"filename": "a.mp3", "new_name": "c"})
+    assert [(p["id"], p["name"], p["tracks"]) for p in server.load_playlists()] == [("pl_favorites", "Fav", ["c.mp3"])]
+
+
+def test_mood_picks_show_in_the_library(app):
+    app.song("a.mp3")
+    assert app.pc.post("/api/library/moods", json={"moods": {"a.mp3": "nope"}}).status_code == 400
+    assert app.pc.post("/api/library/moods", json={"moods": {"a.mp3": "sad"}}).status_code == 200
+    app.pc.post("/api/library/rename", json={"filename": "a.mp3", "new_name": "Another"})
+    song = app.pc.get("/api/downloads").json()["files"][0]
+    assert (song["name"], song["mood"], song["mood_sure"]) == ("Another.mp3", "sad", True)
+
+
+@needs_ffmpeg
+def test_library_moods_are_worked_out_once(app):
+    tone(app.songs / "Habibi.mp3", (300, 0.7))
+    app.pc.post("/api/library/moods/scan")
+    assert wait_for(app, "/api/library/job")["result"] == {"songs": 1}
+    assert app.pc.get("/api/downloads").json()["files"][0]["mood"]
+    app.pc.post("/api/library/moods/scan")
+    assert wait_for(app, "/api/library/job")["result"] == {"songs": 0}
+
+
+def test_deleting_many_reports_what_stayed(app, monkeypatch):
+    app.song("a.mp3", "b.mp3", "c.mp3")
+
+    def trash(folder, name):
+        if name == "b.mp3":
+            raise LibraryError("busy")
+        os.remove(os.path.join(folder, name))
+    monkeypatch.setattr(server, "trash_media", trash)
+    done = app.pc.post("/api/library/delete", json={"filenames": ["a.mp3", "b.mp3"]}).json()
+    assert done["deleted"] == ["a.mp3"] and done["failed"] == [{"name": "b.mp3", "error": "busy"}]
+    assert sorted(os.listdir(app.songs)) == ["b.mp3", "c.mp3"]
+
+
+# --- Sending songs out ---
+
+@needs_ffmpeg
+def test_usb_leaves_out_songs_that_are_elsewhere_on_the_drive(pro, tmp_path):
+    drive = tmp_path / "stick"
+    (drive / "Old").mkdir(parents=True)
+    tone(pro.songs / "Tamer Hosny - Kol Marra.mp3", (300, 0.7), seconds=30)
+    tone(pro.songs / "New.mp3", (300, 0.9), seconds=20)
+    tone(drive / "Old" / "تامر حسني - كل مرة.mp3", (300, 0.7), seconds=30)
+    pl = pro.pc.post("/api/playlists", json={"name": "Road"}).json()["playlist"]
+    pro.pc.post(f"/api/playlists/{pl['id']}/tracks", json={"tracks": ["Tamer Hosny - Kol Marra.mp3", "New.mp3"]})
+    request = {"drive_path": str(drive), "playlist_ids": [pl["id"]]}
+
+    plan = pro.pc.post("/api/sync/usb-drive/plan", json=request).json()
+    assert (plan["elsewhere"], plan["copy"]) == (1, 1)
+    assert pro.pc.post("/api/sync/usb-drive/plan", json={**request, "skip_existing": False}).json()["copy"] == 2
+    for _ in range(2):  # The second time there is nothing left to do.
+        pro.pc.post("/api/sync/usb-drive", json=request)
+        result = wait_for(pro, "/api/sync/usb-drive/status")["result"]
+    assert (result["copied"], result["elsewhere"], result["deleted"]) == (0, 1, 0)
+    m3u = next(drive.rglob("*.m3u*"))
+    lines = [x for x in m3u.read_text(encoding="utf-8-sig").splitlines() if x and not x.startswith("#")]
+    assert len(lines) == 2
+    assert all((m3u.parent / line).is_file() for line in lines)
+
+
+FAKE_ADB = r'''
+import os, re, shutil, sys, shlex, time
+root, args = os.environ["FAKE_PHONE"], sys.argv[3:]
+local = lambda p: os.path.join(root, p.lstrip("/"))
+if args[0] == "get-state": print("device")
+elif args[0] == "push":
+    if os.environ.get("FAKE_SLOW"): time.sleep(20)
+    shutil.copy(args[1], local(args[2]))
+else:
+    words = shlex.split(args[1])
+    if words[0] == "mkdir": os.makedirs(local(words[2]), exist_ok=True)
+    elif words[0] == "rm" and os.path.exists(local(words[2])): os.remove(local(words[2]))
+    elif words[0] == "find":
+        for d, _, names in os.walk(local(words[1])):
+            for n in names:
+                p = os.path.join(d, n)
+                sys.stdout.buffer.write(f"{os.path.getsize(p)} /{os.path.relpath(p, root).replace(os.sep, '/')}\n".encode())
+'''
+
+
+@pytest.fixture
+def android(pro, tmp_path, monkeypatch):
+    script = tmp_path / "adb.py"
+    script.write_text(FAKE_ADB, encoding="utf-8")
+    root = tmp_path / "phone"
+    root.mkdir()
+    monkeypatch.setenv("FAKE_PHONE", str(root))
+    monkeypatch.setattr(android_sync, "find_adb_executable", lambda: "adb")
+    start = android_sync._Phone.__init__
+
+    def fake(self, adb, device):
+        start(self, adb, device)
+        self.base = [sys.executable, str(script), "-s", device]
+    monkeypatch.setattr(android_sync._Phone, "__init__", fake)
+    return root
+
+
+def test_android_gets_playlists_once(pro, android):
+    pro.song("It's a (song).mp3", "أغنية.mp3")
+    pl = pro.pc.post("/api/playlists", json={"name": "Road & صيف"}).json()["playlist"]
+    pro.pc.post(f"/api/playlists/{pl['id']}/tracks", json={"tracks": ["It's a (song).mp3", "أغنية.mp3"]})
+    request = {"device_id": "X1", "playlist_ids": [pl["id"]]}
+    assert pro.pc.post("/api/sync/android", json=request).status_code == 200
+    result = wait_for(pro, "/api/sync/android/status")["result"]
+    assert (result["copied"], result["failed"]) == (2, [])
+    folder = android / "sdcard" / "Music" / "Mazekty" / "Road & صيف"
+    assert sorted(os.listdir(folder)) == ["It's a (song).mp3", "أغنية.mp3"]
+    pro.pc.post("/api/sync/android", json=request)
+    result = wait_for(pro, "/api/sync/android/status")["result"]
+    assert (result["copied"], result["skipped"]) == (0, 2)
+
+
+def test_android_can_be_stopped(pro, android, monkeypatch):
+    monkeypatch.setenv("FAKE_SLOW", "1")
+    pro.song("a.mp3")
+    pro.pc.post("/api/sync/android", json={"device_id": "X1", "include_library": True})
+    time.sleep(1)
+    assert pro.pc.post("/api/sync/android", json={"device_id": "X1", "include_library": True}).status_code == 409
+    pro.pc.post("/api/sync/android/cancel")
+    assert wait_for(pro, "/api/sync/android/status")["result"]["cancelled"]
+
+
+def test_phone_reads_playlists_but_cannot_change_them(pro):
+    pro.song("a.mp3", "b.mp3")
+    pl = pro.pc.post("/api/playlists", json={"name": "P"}).json()["playlist"]
+    pro.pc.post(f"/api/playlists/{pl['id']}/tracks", json={"tracks": ["a.mp3"]})
+    p = phone(pro)
+    assert p.get("/api/mobile/playlists").status_code == 403
+    key = pro.pc.get("/api/mobile/info").json()["mobile_url"].split("?", 1)[1]
+    p.get(f"/mobile?{key}")
+    assert p.get("/api/mobile/playlists").json()["playlists"] == [{"id": pl["id"], "name": "P", "tracks": ["a.mp3"]}]
+    assert p.get(f"/api/mobile/download-zip?playlist={pl['id']}").content[:2] == b"PK"
+    for method, url in (("post", "/api/playlists"), ("post", "/api/playlists/favorite"), ("post", "/api/library/moods"), ("post", "/api/library/duplicates/clean")):
+        assert getattr(p, method)(url, json={}).status_code == 403

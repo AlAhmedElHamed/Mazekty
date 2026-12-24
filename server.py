@@ -20,13 +20,18 @@ from contextlib import asynccontextmanager
 from pydantic import BaseModel
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks, UploadFile, File, Form, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from starlette.requests import HTTPConnection
 from mutagen import File as MediaFile
 
-from downloader import YouTubeDownloader
-from library_files import MEDIA_EXTS, LibraryError, list_media, rename_media, trash_media
+import android_sync
+import duplicates
+from downloader import AlreadyHave, DownloadCancelled, YouTubeDownloader
+from library_files import MEDIA_EXTS, LibraryError, list_media, read_cover, rename_media, trash_media
 from pro_license import check_serial
+from song_names import clean_name
+import mood_sort
 from usb_sync import LIBRARY_ID, Source, SyncError, build_plan, execute_plan
 from platform_utils import (
     get_config_path,
@@ -44,7 +49,6 @@ from platform_utils import (
     detect_connected_android_devices,
     detect_all_connected_mobile_devices,
     detect_usb_storage_drives,
-    sync_to_android_device,
     trigger_finder_ios_sync
 )
 
@@ -56,6 +60,7 @@ async def lifespan(app_instance: FastAPI):
     queue_resume_event = asyncio.Event()
     queue_resume_event.set()
     main_event_loop = asyncio.get_running_loop()
+    restore_queue()
     queue_worker_task = asyncio.create_task(queue_worker())
     asyncio.create_task(background_update_checker())
     yield
@@ -65,7 +70,7 @@ async def lifespan(app_instance: FastAPI):
 app = FastAPI(title="مزيكتي - Mazekty", lifespan=lifespan)
 
 # Everything the phone page needs. Any other address is refused to other devices.
-PHONE_PATHS = ("/mobile", "/AppIcon.png", "/api/downloads", "/api/mobile/download-zip", "/api/export-m3u")
+PHONE_PATHS = ("/mobile", "/AppIcon.png", "/api/downloads", "/api/mobile/download-zip", "/api/mobile/playlists", "/api/export-m3u")
 PHONE_COOKIE = "mazekty_phone"
 
 # Features that need a serial. The interface marks the same ones as PRO.
@@ -77,7 +82,7 @@ PRO_PATHS = (
 
 PHONE_DENIED_PAGE = """<!DOCTYPE html><html lang="ar" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Mazekty</title>
-<body style="font-family:sans-serif;background:#070a12;color:#fff;text-align:center;padding:20vh 24px">
+<body style="font-family:sans-serif;background:#0b1b20;color:#eaf4f2;text-align:center;padding:20vh 24px">
 <h2>الرابط ده مش مسموح</h2><p>افتح مزيكتي على الكمبيوتر، وامسح كود QR من صفحة النقل والمزامنة.</p>"""
 
 
@@ -142,7 +147,7 @@ class AccessGuard:
             key = get_phone_key()
             allowed = (
                 request.scope["type"] == "http"
-                and (path in PHONE_PATHS or path.startswith("/api/audio/"))
+                and (path in PHONE_PATHS or path.startswith(("/api/audio/", "/api/cover/")))
                 and "folder" not in request.query_params
                 and secrets.compare_digest(sent.encode(), key.encode())
                 and load_config()["is_pro"]
@@ -190,7 +195,7 @@ def load_config() -> Dict[str, Any]:
     cfg = {
         "download_folder": default_dir,
         "language": "ar",
-        "theme_accent": "violet",
+        "theme_accent": "mango",
         "theme_mode": "dark",
         "os_name": get_os_name()
     }
@@ -314,6 +319,85 @@ session_stats = {
 all_items: Dict[str, Dict[str, Any]] = {}
 downloader_instance = YouTubeDownloader(output_dir=DEFAULT_DOWNLOAD_DIR)
 
+# Unfinished and scheduled downloads are written down, so closing the app does not lose them.
+UNFINISHED = ("queued", "downloading", "error")
+waiting: Dict[str, Dict[str, Any]] = {}  # id -> {"due": time, "later": asked for by the user, "request": ...}
+waiting_tasks: Dict[str, asyncio.Task] = {}
+
+def _queue_file() -> str:
+    return os.path.join(os.path.dirname(CONFIG_FILE), "queue.json")
+
+def save_queue() -> None:
+    data = {
+        "paused": is_queue_paused,
+        "items": [i for i in all_items.values() if i.get("status") in UNFINISHED],
+        "waiting": waiting,
+    }
+    try:
+        tmp = _queue_file() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, _queue_file())
+    except OSError as e:
+        print(f"Could not save the download queue: {e}")
+
+def restore_queue() -> None:
+    """Continues what was left when the app was closed."""
+    global is_queue_paused
+    try:
+        with open(_queue_file(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        items = [i for i in data["items"] if i["id"] and i["url"] and i["title"] and i["status"] in UNFINISHED]
+        later = {k: {**w, "request": DownloadRequest(**w["request"]).model_dump()} for k, w in data["waiting"].items() if w["due"] > 0}
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        print(f"Could not read the saved download queue: {e}")
+        return
+    for item in items:
+        all_items[item["id"]] = item
+        session_stats["total"] += 1
+        if item["status"] == "error":
+            session_stats["failed"] += 1
+        else:
+            item["status"] = "queued"
+            download_queue.put_nowait(item)
+    if data.get("paused") and items:
+        is_queue_paused = True
+        queue_resume_event.clear()
+    for key, entry in later.items():
+        _wait_then_download(key, entry)
+
+def scheduled_list() -> List[Dict[str, Any]]:
+    entries = [
+        {"id": k, "due": w["due"], "urls": YouTubeDownloader.clean_urls(w["request"]["urls"])}
+        for k, w in waiting.items() if w.get("later")
+    ]
+    return sorted(entries, key=lambda e: e["due"])
+
+def _wait_then_download(key: str, entry: Dict[str, Any]) -> None:
+    waiting[key] = entry
+
+    async def run():
+        try:
+            # Short sleeps: a computer that slept through the time starts as soon as it wakes up.
+            while (left := entry["due"] - time.time()) > 0:
+                await asyncio.sleep(min(left, 30))
+            await resolve_and_enqueue(DownloadRequest(**entry["request"]))
+            waiting.pop(key, None)
+            save_queue()
+            if entry.get("later"):
+                await manager.broadcast({"event": "scheduled", "items": scheduled_list()})
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            traceback.print_exc()
+        finally:
+            waiting_tasks.pop(key, None)
+
+    waiting_tasks[key] = asyncio.create_task(run())
+    save_queue()
+
 async def queue_worker():
     """Continuously processes items from the download queue with pause/cancel controls."""
     while True:
@@ -321,6 +405,7 @@ async def queue_worker():
         await queue_resume_event.wait()
 
         item = await download_queue.get()
+        await queue_resume_event.wait()  # Paused while it was waiting for something to do.
         item_id = item["id"]
         target_folder = item.get("folder") or DEFAULT_DOWNLOAD_DIR
 
@@ -335,6 +420,7 @@ async def queue_worker():
                 "stats": session_stats
             })
             cancelled_item_ids.discard(item_id)
+            save_queue()
             download_queue.task_done()
             continue
 
@@ -347,25 +433,17 @@ async def queue_worker():
         # 1. Smart Skip Existing (matching requested format & video quality)
         requested_format = item.get("audio_format", "mp3")
         requested_quality = item.get("quality", "320")
-        existing_file = downloader_instance.is_already_downloaded(
+        existing_file = None if item.get("force") else await asyncio.to_thread(
+            downloader_instance.is_already_downloaded,
             item["title"],
             target_folder,
             target_format=requested_format,
-            target_quality=requested_quality
+            target_quality=requested_quality,
+            duration=item.get("duration"),
+            name_style=item.get("name_style", "latin"),
         )
         if existing_file:
-            item["status"] = "skipped"
-            item["existing_file"] = existing_file
-            session_stats["in_progress"] -= 1
-            session_stats["skipped"] += 1
-
-            await manager.broadcast({
-                "event": "item_skipped",
-                "item_id": item_id,
-                "title": item["title"],
-                "existing_file": existing_file,
-                "stats": session_stats
-            })
+            await _song_skipped(item, existing_file)
             download_queue.task_done()
             continue
 
@@ -383,7 +461,13 @@ async def queue_worker():
             "stats": session_stats
         })
 
+        partial = ""
+
         def progress_hook(d):
+            nonlocal partial
+            partial = d.get("tmpfilename") or partial
+            if item_id in cancelled_item_ids:
+                raise DownloadCancelled()
             status = d.get('status')
             if status == 'downloading':
                 downloaded = d.get('downloaded_bytes', 0)
@@ -458,13 +542,17 @@ async def queue_worker():
                     embed_metadata=item.get("embed_metadata", True),
                     rate_limit_kbps=item.get("rate_limit_kbps"),
                     custom_folder=target_folder,
+                    name_style=item.get("name_style", "latin"),
+                    title=item["title"] if item.get("external") else "",
+                    force=item.get("force", False),
                     progress_hook=progress_hook,
                     postprocessor_hook=postprocessor_hook
                 )
             )
 
-            final_title = info.get('title', item["title"]) if isinstance(info, dict) else item["title"]
+            final_title = os.path.splitext(info["file_name"])[0] or info.get("title") or item["title"]
             item["status"] = "completed"
+            item["file"] = info["file_name"]
             item["title"] = final_title
             session_stats["in_progress"] -= 1
             session_stats["completed"] += 1
@@ -475,6 +563,20 @@ async def queue_worker():
                 "title": final_title,
                 "stats": session_stats
             })
+            await _add_to_source_playlist(item, info["file_name"])
+        except AlreadyHave as have:
+            await _song_skipped(item, have.filename)
+        except DownloadCancelled:
+            cancelled_item_ids.discard(item_id)
+            if partial.endswith(".part"):
+                try:
+                    os.remove(partial)
+                except OSError:
+                    pass
+            item["status"] = "cancelled"
+            session_stats["in_progress"] -= 1
+            session_stats["skipped"] += 1
+            await manager.broadcast({"event": "item_cancelled", "item_id": item_id, "title": item["title"], "stats": session_stats})
         except Exception as err:
             err_msg = str(err)
             traceback.print_exc()
@@ -491,11 +593,57 @@ async def queue_worker():
                 "stats": session_stats
             })
         finally:
+            save_queue()
             download_queue.task_done()
             if len(all_items) > 500:
                 finished_keys = [k for k, v in list(all_items.items()) if v.get("status") in ("completed", "skipped", "cancelled", "error")]
                 for k in finished_keys[:len(all_items) - 200]:
                     all_items.pop(k, None)
+
+async def _song_skipped(item: Dict[str, Any], existing_file: str) -> None:
+    item["status"] = "skipped"
+    item["existing_file"] = existing_file
+    session_stats["in_progress"] -= 1
+    session_stats["skipped"] += 1
+    save_queue()
+    await manager.broadcast({
+        "event": "item_skipped",
+        "item_id": item["id"],
+        "title": item["title"],
+        "existing_file": existing_file,
+        "stats": session_stats
+    })
+    await _add_to_source_playlist(item, existing_file)
+
+def _source_playlist(title: str, url: str) -> str:
+    """The app's own playlist for a YouTube playlist: a new one, or the one made the last time."""
+    listed = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("list")
+    source = listed[0] if listed else url
+    playlists = load_playlists()
+    known = next((p for p in playlists if p.get("source") == source), None)
+    if known:
+        return known["id"]
+    names = {p["name"].casefold() for p in playlists}
+    base = name = title.strip()[:80] or "YouTube"
+    n = 2
+    while name.casefold() in names:
+        name, n = f"{base} ({n})", n + 1
+    pl = {"id": f"pl_{uuid.uuid4().hex[:8]}", "name": name, "tracks": [], "created_at": int(time.time()), "source": source, "order": {}}
+    save_playlists(playlists + [pl])
+    return pl["id"]
+
+async def _add_to_source_playlist(item: Dict[str, Any], filename: str) -> None:
+    playlists = load_playlists()
+    pl = next((p for p in playlists if p["id"] == item.get("playlist_id")), None)
+    if not pl or not filename or filename in pl["tracks"]:
+        return
+    order = pl.setdefault("order", {})
+    place = order[filename] = item.get("playlist_index") or 0
+    # Songs finish in any order after a retry; each one still goes to its place in the list.
+    at = next((i for i, t in enumerate(pl["tracks"]) if order.get(t, 0) > place), len(pl["tracks"]))
+    pl["tracks"].insert(at, filename)
+    save_playlists(playlists)
+    await manager.broadcast({"event": "playlists_changed", "playlists": playlists})
 
 # ==========================================
 # REQUEST MODELS
@@ -513,6 +661,8 @@ class DownloadRequest(BaseModel):
     rate_limit_kbps: Optional[int] = None
     folder: Optional[str] = None
     selected_urls: Optional[List[str]] = None
+    name_style: str = "latin"  # latin, arabic or original: how the file is named
+    make_playlist: bool = True
 
 class SearchRequest(BaseModel):
     query: str
@@ -584,10 +734,12 @@ class SyncAllRequest(BaseModel):
     playlist_name: Optional[str] = "Mazekty"
 
 class SyncAndroidRequest(BaseModel):
-    device_id: Optional[str] = None
-    playlist_name: Optional[str] = "Mazekty"
+    device_id: str
+    playlist_ids: List[str] = []
+    include_library: bool = False
+    include_audio: bool = True
+    include_videos: bool = True
     folder: Optional[str] = None
-    files: Optional[List[str]] = None
 
 class OpenFolderRequest(BaseModel):
     folder: Optional[str] = None
@@ -602,6 +754,7 @@ class ConfigUpdateRequest(BaseModel):
     theme_accent: Optional[str] = None
     theme_mode: Optional[str] = None
     usb_sync: Optional[Dict[str, Any]] = None
+    ui_prefs: Optional[Dict[str, Any]] = None
 
 class LicenseRequest(BaseModel):
     serial: str
@@ -612,7 +765,8 @@ class LibraryRenameRequest(BaseModel):
     folder: Optional[str] = None
 
 class LibraryDeleteRequest(BaseModel):
-    filename: str
+    filename: Optional[str] = None
+    filenames: List[str] = []
     folder: Optional[str] = None
 
 class RetrySingleRequest(BaseModel):
@@ -621,6 +775,7 @@ class RetrySingleRequest(BaseModel):
     audio_format: Optional[str] = None
     new_quality: Optional[str] = None
     new_format: Optional[str] = None
+    force: bool = False  # download it although the song is in the library
 
 class SaveLrcRequest(BaseModel):
     filename: str
@@ -678,6 +833,7 @@ class UsbDriveSyncRequest(BaseModel):
     include_library: bool = False
     playlist_ids: List[str] = []
     mirror: bool = True
+    skip_existing: bool = True  # leave out songs that are elsewhere on the drive
     confirm_deletes: bool = False
     folder: Optional[str] = None
 
@@ -690,6 +846,7 @@ async def pause_queue():
     global is_queue_paused
     is_queue_paused = True
     queue_resume_event.clear()
+    save_queue()
     await manager.broadcast({"event": "queue_paused"})
     return {"status": "paused"}
 
@@ -698,6 +855,7 @@ async def resume_queue():
     global is_queue_paused
     is_queue_paused = False
     queue_resume_event.set()
+    save_queue()
     await manager.broadcast({"event": "queue_resumed"})
     return {"status": "resumed"}
 
@@ -706,6 +864,7 @@ async def cancel_queue_item(item_id: str):
     cancelled_item_ids.add(item_id)
     if item_id in all_items:
         all_items[item_id]["status"] = "cancelled"
+        save_queue()
     await manager.broadcast({"event": "item_cancelled", "item_id": item_id})
     return {"status": "cancelled", "item_id": item_id}
 
@@ -723,6 +882,7 @@ async def reset_queue_stats():
     session_stats = {"total": 0, "completed": 0, "skipped": 0, "failed": 0, "in_progress": 0}
     all_items.clear()
     cancelled_item_ids.clear()
+    save_queue()
     await manager.broadcast({"event": "stats_reset", "stats": session_stats})
     return {"status": "reset"}
 
@@ -731,6 +891,7 @@ async def clear_completed_queue():
     to_remove = [k for k, v in list(all_items.items()) if v.get("status") in ("completed", "skipped", "cancelled", "error")]
     for k in to_remove:
         all_items.pop(k, None)
+    save_queue()
     await manager.broadcast({"event": "items_cleared", "cleared_ids": to_remove})
     return {"status": "cleared", "count": len(to_remove)}
 
@@ -747,6 +908,7 @@ async def retry_failed_downloads():
             retried_items.append(item)
 
     if retried_items:
+        save_queue()
         await manager.broadcast({
             "event": "items_queued",
             "items": retried_items,
@@ -764,6 +926,8 @@ async def retry_single_download(req: RetrySingleRequest):
     item = all_items[req.item_id]
     if item.get("status") == "error":
         session_stats["failed"] = max(0, session_stats["failed"] - 1)
+    if req.force:
+        item["force"] = True
 
     next_quality = req.quality or req.new_quality
     next_format = req.audio_format or req.new_format
@@ -776,6 +940,7 @@ async def retry_single_download(req: RetrySingleRequest):
     item.pop("error", None)
     cancelled_item_ids.discard(req.item_id)
     await download_queue.put(item)
+    save_queue()
 
     await manager.broadcast({
         "event": "items_queued",
@@ -809,6 +974,8 @@ async def update_config(req: ConfigUpdateRequest):
         updates["theme_mode"] = req.theme_mode
     if req.usb_sync is not None:
         updates["usb_sync"] = req.usb_sync
+    if req.ui_prefs is not None:
+        updates["ui_prefs"] = req.ui_prefs
     return save_config(updates)
 
 @app.post("/api/license/activate")
@@ -833,22 +1000,158 @@ async def rename_library_file(req: LibraryRenameRequest):
         playlists = load_playlists()
         for pl in playlists:
             pl["tracks"] = [renames.get(t, t) for t in pl.get("tracks", [])]
+            if pl.get("order"):
+                pl["order"] = {renames.get(t, t): n for t, n in pl["order"].items()}
         save_playlists(playlists)
+        choices = _load_mood_choices()
+        _save_mood_choices({mood_sort.choice_key(new): choices[mood_sort.choice_key(old)]
+                            for old, new in renames.items() if mood_sort.choice_key(old) in choices})
     return {"status": "success", "filename": renames.get(req.filename, req.filename), "renamed": renames}
+
+def _trash(target_dir: str, names: List[str]) -> Dict[str, Any]:
+    deleted, failed = [], []
+    for name in names:
+        try:
+            trash_media(target_dir, name)
+            deleted.append(name)
+        except LibraryError as e:
+            failed.append({"name": name, "error": str(e)})
+    return {"deleted": deleted, "failed": failed}
+
+def _replace_in_playlists(changes: Dict[str, Optional[str]]) -> None:
+    """Puts another song in the place of each one that is gone, or nothing."""
+    playlists = load_playlists()
+    for pl in playlists:
+        tracks = (changes.get(t, t) for t in pl.get("tracks", []))
+        pl["tracks"] = list(dict.fromkeys(t for t in tracks if t))
+    save_playlists(playlists)
 
 @app.post("/api/library/delete")
 async def delete_library_file(req: LibraryDeleteRequest):
-    """Moves the file to the recycle bin and takes it out of the playlists."""
-    target_dir = _resolve_target_folder(req.folder)
+    """Moves files to the recycle bin and takes them out of the playlists."""
+    names = list(dict.fromkeys(req.filenames or [req.filename or ""]))
+    result = await asyncio.to_thread(_trash, _resolve_target_folder(req.folder), names)
+    _replace_in_playlists({n: None for n in result["deleted"]})
+    if len(names) == 1 and result["failed"]:
+        raise HTTPException(status_code=400, detail=result["failed"][0]["error"])
+    return {"status": "success", **result}
+
+# One slow look at the library at a time: "moods" or "duplicates".
+library_job: Dict[str, Any] = {"state": "idle"}
+library_cancel = threading.Event()
+
+class LibraryMoodRequest(BaseModel):
+    moods: Dict[str, str]  # file name -> mood
+
+class CleanDuplicatesRequest(BaseModel):
+    groups: List[Dict[str, Any]]  # {"keep": name, "remove": [names]}
+
+def _library_moods_file() -> str:
+    return os.path.join(os.path.dirname(CONFIG_FILE), "library_moods.json")
+
+def _load_library_moods() -> Dict[str, List[Any]]:
+    """What the app thinks of each song it listened to: {song: [mood, sure]}."""
     try:
-        await asyncio.to_thread(trash_media, target_dir, req.filename)
-    except LibraryError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    playlists = load_playlists()
-    for pl in playlists:
-        pl["tracks"] = [t for t in pl.get("tracks", []) if t != req.filename]
-    save_playlists(playlists)
+        with open(_library_moods_file(), "r", encoding="utf-8") as f:
+            return {k: v for k, v in json.load(f).items() if v[0] in mood_sort.MOODS}
+    except (OSError, ValueError, AttributeError, TypeError, IndexError, KeyError):
+        return {}
+
+def _with_names(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Adds the singer and title to show. The files keep their own names."""
+    style = "arabic" if (load_config().get("ui_prefs") or {}).get("names") == "arabic" else "latin"
+    for f in files:
+        name = clean_name(os.path.splitext(f["name"])[0], style, f["artist"])
+        f["shown_artist"], f["shown_title"] = name.artist, name.title
+    return files
+
+def _with_moods(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    heard, choices = _load_library_moods(), _load_mood_choices()
+    for f in files:
+        key = mood_sort.choice_key(f["name"])
+        f["mood"], f["mood_sure"] = (choices[key], True) if key in choices else heard.get(key, [None, False])
+    return files
+
+def _start_library_job(kind: str, work) -> Dict[str, str]:
+    if library_job["state"] == "running":
+        raise HTTPException(status_code=409, detail="فيه فحص شغال على المكتبة، استنى لما يخلص")
+    library_job.clear()
+    library_job.update(state="running", kind=kind, done=0, total=0, current="")
+    library_cancel.clear()
+
+    def run():
+        try:
+            library_job.update(state="done", result=work())
+        except mood_sort.SyncCancelled:
+            library_job.update(state="cancelled")
+        except Exception as e:
+            traceback.print_exc()
+            library_job.update(state="error", message=str(e))
+
+    threading.Thread(target=run, daemon=True).start()
+    return {"status": "started"}
+
+@app.get("/api/library/job")
+async def library_job_status():
+    return dict(library_job)
+
+@app.post("/api/library/job/cancel")
+async def cancel_library_job():
+    library_cancel.set()
+    return {"status": "cancelling"}
+
+@app.post("/api/library/moods/scan")
+async def scan_library_moods():
+    """Listens to the songs that have no mood yet."""
+    folder = _resolve_target_folder(None)
+
+    def work():
+        files = _with_moods(list_media(folder))
+        names = {f["name"] for f in files if not f["is_video"] and not f["parent"] and not f["mood"]}
+        songs = mood_sort.scan(folder, False, {}, library_job, library_cancel, only=names)
+        moods = {**_load_library_moods(), **{mood_sort.choice_key(s["name"]): [s["mood"], s["sure"]] for s in songs}}
+        _write_json(_library_moods_file(), moods)
+        return {"songs": len(songs)}
+    return _start_library_job("moods", work)
+
+@app.post("/api/library/moods")
+async def set_library_moods(req: LibraryMoodRequest):
+    if any(m not in mood_sort.MOODS for m in req.moods.values()):
+        raise HTTPException(status_code=400, detail="مود غير معروف")
+    _save_mood_choices({mood_sort.choice_key(name): mood for name, mood in req.moods.items()})
     return {"status": "success"}
+
+@app.post("/api/library/duplicates")
+async def find_library_duplicates():
+    """Looks for songs that are there twice. Poll /api/library/job."""
+    folder = _resolve_target_folder(None)
+
+    def work():
+        files = {f["name"]: f for f in list_media(folder) if not f["is_video"]}
+        groups = duplicates.find(folder, list(files), library_job, library_cancel)
+        used = [t for pl in load_playlists() for t in pl.get("tracks", [])]
+
+        def worth(name):  # the copy to keep: in playlists, with its singer in the name, then the better sound
+            f = files[name]
+            return used.count(name), " - " in name, round(f["size_mb"] / max(f["duration"], 1), 3), f["has_cover"], f["size_mb"]
+        return {"groups": [sorted(g, key=worth, reverse=True) for g in groups]}
+    return _start_library_job("duplicates", work)
+
+@app.post("/api/library/duplicates/clean")
+async def clean_library_duplicates(req: CleanDuplicatesRequest):
+    """Moves the extra copies to the recycle bin. Playlists get the copy that stays."""
+    folder = _resolve_target_folder(None)
+    keeps: Dict[str, str] = {}
+    for group in req.groups:
+        keep = group.get("keep")
+        if not isinstance(keep, str) or not os.path.isfile(validate_file_path(folder, keep)):
+            raise HTTPException(status_code=400, detail="الأغنية اللي هتفضل مش موجودة")
+        keeps.update({name: keep for name in group.get("remove", []) if isinstance(name, str)})
+    if set(keeps) & set(keeps.values()):
+        raise HTTPException(status_code=400, detail="مينفعش نفس الأغنية تفضل وتتمسح")
+    result = await asyncio.to_thread(_trash, folder, list(keeps))
+    _replace_in_playlists({n: keeps[n] for n in result["deleted"]})
+    return {"status": "success", **result}
 
 @app.post("/api/select-folder")
 async def select_folder(save: bool = True):
@@ -1189,27 +1492,27 @@ async def identify_endpoint(req: IdentifyRequest):
 # SCHEDULED DOWNLOAD TIMER (PRO FEATURE)
 # ==========================================
 
-async def run_delayed_download(delay_sec: int, req: DownloadRequest):
-    await asyncio.sleep(delay_sec)
-    await async_resolve_and_enqueue(
-        urls_raw=req.urls,
-        quality=req.quality,
-        audio_format=req.audio_format or "mp3",
-        embed_thumb=req.embed_thumbnail,
-        embed_meta=req.embed_metadata,
-        rate_limit_kbps=req.rate_limit_kbps,
-        folder=req.folder or DEFAULT_DOWNLOAD_DIR,
-        selected_urls=req.selected_urls
-    )
-
 @app.post("/api/schedule-download")
 async def schedule_download_endpoint(req: ScheduleDownloadRequest):
-    asyncio.create_task(run_delayed_download(req.delay_seconds, req.download_request))
-    return {
-        "status": "scheduled",
-        "delay_seconds": req.delay_seconds,
-        "message": f"تمت جدولة التحميل ليعمل بعد {req.delay_seconds // 60} دقيقة تلقائياً."
-    }
+    if not YouTubeDownloader.clean_urls(req.download_request.urls):
+        raise HTTPException(status_code=400, detail="مفيش رابط صالح للجدولة")
+    request = req.download_request.model_copy(update={"folder": _resolve_target_folder(req.download_request.folder)})
+    due = time.time() + max(0, req.delay_seconds)
+    _wait_then_download(f"later_{uuid.uuid4().hex[:8]}", {"due": due, "later": True, "request": request.model_dump()})
+    await manager.broadcast({"event": "scheduled", "items": scheduled_list()})
+    return {"status": "scheduled", "due": due}
+
+@app.delete("/api/schedule-download/{key}")
+async def cancel_scheduled_download(key: str):
+    if not waiting.get(key, {}).get("later"):
+        raise HTTPException(status_code=404, detail="الموعد ده مش موجود")
+    waiting.pop(key)
+    task = waiting_tasks.pop(key, None)
+    if task:
+        task.cancel()
+    save_queue()
+    await manager.broadcast({"event": "scheduled", "items": scheduled_list()})
+    return {"status": "cancelled"}
 
 # ==========================================
 # SEARCH & TRIM & ENHANCE & SYNC
@@ -1349,9 +1652,16 @@ async def get_mobile_info(request: Request, ip: Optional[str] = None):
         "mobile_url": f"http://{primary_ip}:{port}/mobile?k={get_phone_key()}"
     }
 
+@app.get("/api/mobile/playlists")
+async def get_mobile_playlists():
+    """The phone page may read the playlists, but not change them."""
+    return {"playlists": [{"id": p["id"], "name": p["name"], "tracks": p.get("tracks", [])} for p in load_playlists()]}
+
 @app.get("/api/mobile/download-zip")
-async def download_mobile_zip(folder: Optional[str] = None):
-    """Packages all audio files into a single ZIP for instant iPhone Files app download."""
+async def download_mobile_zip(folder: Optional[str] = None, playlist: Optional[str] = None):
+    """Packages all audio files, or one playlist, into a single ZIP for instant iPhone Files app download."""
+    if playlist:
+        return await download_single_playlist_zip_api(playlist)
     cfg = load_config()
     target_dir = os.path.abspath(folder) if folder and folder.strip() else cfg.get("download_folder", DEFAULT_DOWNLOAD_DIR)
     loop = asyncio.get_running_loop()
@@ -1385,26 +1695,39 @@ async def trigger_ios_sync_endpoint():
     res = await loop.run_in_executor(None, trigger_finder_ios_sync)
     return res
 
-@app.post("/api/sync/trigger-android")
-async def trigger_android_sync_endpoint(req: Optional[SyncAndroidRequest] = None):
-    """Syncs songs directly to connected Android device via ADB."""
-    loop = asyncio.get_running_loop()
-    dev_id = req.device_id if req else None
-    playlist = req.playlist_name if (req and req.playlist_name) else "Mazekty"
-    target_folder = (req.folder if req and req.folder else None) or DEFAULT_DOWNLOAD_DIR
+android_job: Dict[str, Any] = {"state": "idle"}
+android_cancel = threading.Event()
 
-    file_list = None
-    if req and req.files:
-        file_list = [os.path.join(target_folder, f) if not os.path.isabs(f) else f for f in req.files]
-    else:
-        if os.path.exists(target_folder):
-            file_list = [
-                os.path.join(target_folder, f) for f in os.listdir(target_folder)
-                if f.lower().endswith(('.mp3', '.m4a', '.flac', '.wav', '.mp4'))
-            ]
+@app.post("/api/sync/android")
+async def start_android_sync(req: SyncAndroidRequest):
+    """Sends playlists and/or the library to an Android phone on a cable. Poll /status."""
+    if android_job["state"] == "running":
+        raise HTTPException(status_code=409, detail="فيه نقل شغال للموبايل، استنى لما يخلص")
+    _, sources = _chosen_sources(req)
+    android_job.clear()
+    android_job.update(state="running", done_files=0, total_files=0, done_bytes=0, total_bytes=0, current="")
+    android_cancel.clear()
 
-    res = await loop.run_in_executor(None, lambda: sync_to_android_device(dev_id, file_list, playlist))
-    return res
+    def run():
+        try:
+            android_job.update(state="done", result=android_sync.send(req.device_id, sources, android_job, android_cancel))
+        except SyncError as e:
+            android_job.update(state="error", message=str(e))
+        except Exception as e:
+            traceback.print_exc()
+            android_job.update(state="error", message=str(e))
+
+    threading.Thread(target=run, daemon=True).start()
+    return {"status": "started"}
+
+@app.get("/api/sync/android/status")
+async def android_sync_status():
+    return dict(android_job)
+
+@app.post("/api/sync/android/cancel")
+async def cancel_android_sync():
+    android_cancel.set()
+    return {"status": "cancelling"}
 
 # ==========================================
 # CAR USB FLASH DRIVE SYNC ENDPOINTS
@@ -1419,8 +1742,15 @@ async def get_usb_storage_drives():
 
 usb_sync_job: Dict[str, Any] = {"state": "idle"}
 usb_sync_cancel = threading.Event()
+mood_job: Dict[str, Any] = {"state": "idle"}
+mood_cancel = threading.Event()
 
-def _plan_usb_sync(req: UsbDriveSyncRequest):
+def _refuse_while_drive_is_busy():
+    if "running" in (usb_sync_job["state"], mood_job["state"]):
+        raise HTTPException(status_code=409, detail="في عملية شغالة على الفلاشة، استنى لما تخلص")
+
+def _chosen_sources(req):
+    """(download folder, what to send) for the playlists and the library ticked by the user."""
     target_dir = _resolve_target_folder(req.folder)
     if not os.path.isdir(target_dir):
         raise HTTPException(status_code=404, detail="مجلد التحميل غير موجود")
@@ -1447,17 +1777,22 @@ def _plan_usb_sync(req: UsbDriveSyncRequest):
         ]))
     if not sources:
         raise HTTPException(status_code=400, detail="اختر قائمة تشغيل واحدة على الأقل للمزامنة")
+    return target_dir, sources
 
+def _plan_usb_sync(req: UsbDriveSyncRequest):
+    target_dir, sources = _chosen_sources(req)
+    known_ids = {p["id"] for p in load_playlists()}
     try:
         return build_plan(
             drive_path=req.drive_path,
             root_name=req.folder_name or "Mazekty",
             sources=sources,
-            known_ids=set(playlists),
+            known_ids=known_ids,
             source_dir=target_dir,
             mirror=req.mirror,
             create_m3u=req.create_m3u,
             number_files=req.preserve_order,
+            elsewhere=duplicates.on_drive(req.drive_path, req.folder_name or "Mazekty") if req.skip_existing else None,
         )
     except SyncError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -1484,8 +1819,7 @@ def _run_usb_sync(plan) -> None:
 @app.post("/api/sync/usb-drive")
 async def start_usb_drive_sync(req: UsbDriveSyncRequest):
     """Starts syncing playlists and/or the library to a USB drive. Poll /status for progress."""
-    if usb_sync_job["state"] == "running":
-        raise HTTPException(status_code=409, detail="هناك مزامنة شغالة بالفعل")
+    _refuse_while_drive_is_busy()
     usb_sync_job.clear()
     usb_sync_job["state"] = "running"
     usb_sync_cancel.clear()
@@ -1511,6 +1845,111 @@ async def usb_drive_sync_status():
 async def cancel_usb_drive_sync():
     usb_sync_cancel.set()
     return {"status": "cancelling"}
+
+class MoodRequest(BaseModel):
+    drive_path: str
+    include_folders: bool = False
+
+class MoodApplyRequest(BaseModel):
+    drive_path: str
+    moods: Dict[str, str]  # song's place on the drive -> mood
+    names: Dict[str, str]  # mood -> folder name
+    changed: List[str] = []  # the songs whose mood the user picked
+
+def _mood_choices_file() -> str:
+    return os.path.join(os.path.dirname(CONFIG_FILE), "moods.json")
+
+def _load_mood_choices() -> Dict[str, str]:
+    try:
+        with open(_mood_choices_file(), "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        return {k: v for k, v in raw.items() if v in mood_sort.MOODS}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+def _write_json(path: str, data: Any) -> None:
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+def _save_mood_choices(picked: Dict[str, str]) -> None:
+    """The user's own picks are used the next time the same song turns up, here or on any drive."""
+    if picked:
+        _write_json(_mood_choices_file(), {**_load_mood_choices(), **picked})
+
+async def _on_drive(drive_path: str, work):
+    """Runs work(root) in a thread and turns its problems into messages for the user."""
+    def run():
+        try:
+            return work(mood_sort.check_drive(drive_path, _resolve_target_folder(None)))
+        except SyncError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except OSError as e:
+            raise HTTPException(status_code=400, detail=f"تعذرت قراءة الفلاشة: {e.strerror or e}")
+    return await asyncio.get_running_loop().run_in_executor(None, run)
+
+@app.post("/api/sync/moods/overview")
+async def drive_overview(req: MoodRequest):
+    """Used and free space, and how the songs on the drive are arranged."""
+    return await _on_drive(req.drive_path, mood_sort.overview)
+
+def _run_mood_scan(root: str, include_folders: bool) -> None:
+    try:
+        songs = mood_sort.scan(root, include_folders, _load_mood_choices(), mood_job, mood_cancel)
+        mood_job.update(state="done", result={"drive_path": root, "songs": songs})
+    except mood_sort.SyncCancelled:
+        mood_job.update(state="cancelled")
+    except SyncError as e:
+        mood_job.update(state="error", message=str(e))
+    except Exception as e:
+        traceback.print_exc()
+        mood_job.update(state="error", message=str(e))
+
+@app.post("/api/sync/moods/scan")
+async def start_mood_scan(req: MoodRequest):
+    """Suggests a mood for every song on the drive. Changes nothing. Poll /status."""
+    root = await _on_drive(req.drive_path, lambda root: root)
+    _refuse_while_drive_is_busy()
+    mood_job.clear()
+    mood_job.update(state="running", done=0, total=0, current="")
+    mood_cancel.clear()
+    threading.Thread(target=_run_mood_scan, args=(root, req.include_folders), daemon=True).start()
+    return {"status": "started"}
+
+@app.get("/api/sync/moods/status")
+async def mood_scan_status():
+    return dict(mood_job)
+
+@app.post("/api/sync/moods/cancel")
+async def cancel_mood_scan():
+    mood_cancel.set()
+    return {"status": "cancelling"}
+
+async def _change_drive(drive_path: str, work):
+    _refuse_while_drive_is_busy()
+    mood_job.clear()
+    mood_job["state"] = "running"
+    try:
+        return await _on_drive(drive_path, work)
+    finally:
+        mood_job.clear()
+        mood_job["state"] = "idle"
+
+@app.post("/api/sync/moods/apply")
+async def apply_moods(req: MoodApplyRequest):
+    """Moves the songs into one folder per mood. Nothing is overwritten or deleted."""
+    result = await _change_drive(req.drive_path, lambda root: mood_sort.apply(root, req.moods, req.names))
+    try:
+        _save_mood_choices({mood_sort.choice_key(os.path.basename(p)): req.moods[p] for p in req.changed if p in req.moods})
+    except OSError as e:
+        print(f"Could not save mood choices: {e}")
+    return result
+
+@app.post("/api/sync/moods/undo")
+async def undo_moods(req: MoodRequest):
+    """Puts the sorted songs back where they were."""
+    return await _change_drive(req.drive_path, mood_sort.undo)
 
 # ==========================================
 # VIDEO HUB ENDPOINTS (EXTRACT AUDIO / TRIM / COMPRESS)
@@ -1612,6 +2051,25 @@ def save_playlists(playlists: List[Dict[str, Any]]) -> None:
         json.dump(playlists, f, ensure_ascii=False, indent=2)
     os.replace(tmp, PLAYLISTS_FILE)
 
+FAVORITES_ID = "pl_favorites"
+
+class FavoriteRequest(BaseModel):
+    filename: str
+    on: bool
+    name: str = "المفضلة"  # used when the list is made
+
+@app.post("/api/playlists/favorite")
+async def set_favorite(req: FavoriteRequest):
+    """Favourites are a playlist, so they can be played, synced and sent like any other."""
+    playlists = load_playlists()
+    pl = next((p for p in playlists if p["id"] == FAVORITES_ID), None)
+    if not pl:
+        pl = {"id": FAVORITES_ID, "name": req.name.strip() or "المفضلة", "tracks": [], "created_at": int(time.time())}
+        playlists.insert(0, pl)
+    pl["tracks"] = [t for t in pl["tracks"] if t != req.filename] + ([req.filename] if req.on else [])
+    save_playlists(playlists)
+    return {"playlists": playlists}
+
 @app.get("/api/playlists")
 async def list_playlists_api():
     return {"playlists": load_playlists()}
@@ -1700,6 +2158,8 @@ async def download_single_playlist_zip_api(playlist_id: str, folder: Optional[st
         raise HTTPException(status_code=404, detail="قائمة التشغيل غير موجودة")
     target_dir = _resolve_target_folder(folder)
     safe_name = re.sub(r'[<>:"/\\|?*]', '_', pl["name"]).strip() or "playlist"
+    if not any(os.path.isfile(validate_file_path(target_dir, t)) for t in pl.get("tracks", [])):
+        raise HTTPException(status_code=404, detail="القائمة فاضية")
     zip_out = os.path.join(tempfile.gettempdir(), f"Mazekty_{safe_name}.zip")
     loop = asyncio.get_running_loop()
     zip_path = await loop.run_in_executor(
@@ -1730,43 +2190,37 @@ async def analyze_url(req: AnalyzeRequest, request: Request):
 
     return {"results": results, "total": len(urls)}
 
-async def async_resolve_and_enqueue(
-    urls_raw: str,
-    quality: str,
-    audio_format: str,
-    embed_thumb: bool,
-    embed_meta: bool,
-    folder: str,
-    rate_limit_kbps: Optional[int] = None,
-    selected_urls: Optional[List[str]] = None
-):
-    loop = asyncio.get_running_loop()
-    resolved_items = await loop.run_in_executor(
-        None,
-        downloader_instance.resolve_urls,
-        urls_raw
-    )
+async def resolve_and_enqueue(req: DownloadRequest):
+    entries = await asyncio.to_thread(downloader_instance.resolve_urls, req.urls)
+    if req.selected_urls:
+        chosen = set(req.selected_urls)
+        entries = [e for e in entries if e["url"] in chosen or e.get("original_url") in chosen]
 
+    playlist_ids: Dict[str, str] = {}
     new_items_list = []
-    for entry in resolved_items:
-        # Filter if selected_urls provided
-        if selected_urls and entry["url"] not in selected_urls and entry.get("original_url") not in selected_urls:
-            continue
-
+    for entry in entries:
+        source = entry.get("playlist_url")
+        if req.make_playlist and source and not entry.get("is_channel") and source not in playlist_ids:
+            playlist_ids[source] = _source_playlist(entry["playlist_title"], source)
         item_id = f"item_{uuid.uuid4().hex[:8]}"
         item_data = {
             "id": item_id,
             "url": entry["url"],
             "title": entry.get("title") or "فيديو يوتيوب",
-            "quality": quality,
-            "audio_format": audio_format,
-            "embed_thumbnail": embed_thumb,
-            "embed_metadata": embed_meta,
-            "rate_limit_kbps": rate_limit_kbps,
-            "folder": folder,
+            "thumbnail": entry.get("thumbnail"),
+            "duration": entry.get("duration"),
+            "quality": req.quality,
+            "audio_format": req.audio_format or "mp3",
+            "embed_thumbnail": req.embed_thumbnail,
+            "embed_metadata": req.embed_metadata,
+            "rate_limit_kbps": req.rate_limit_kbps,
+            "name_style": req.name_style,
+            "external": bool(entry.get("source")),
+            "folder": req.folder,
             "playlist_index": entry.get("playlist_index"),
             "playlist_total": entry.get("playlist_total"),
             "playlist_title": entry.get("playlist_title"),
+            "playlist_id": playlist_ids.get(source),
             "status": "queued"
         }
         all_items[item_id] = item_data
@@ -1774,6 +2228,9 @@ async def async_resolve_and_enqueue(
         session_stats["total"] += 1
         await download_queue.put(item_data)
 
+    save_queue()
+    if playlist_ids:
+        await manager.broadcast({"event": "playlists_changed", "playlists": load_playlists()})
     await manager.broadcast({
         "event": "items_queued",
         "items": new_items_list,
@@ -1796,18 +2253,8 @@ async def start_download(req: DownloadRequest, request: Request):
 
     save_config({"download_folder": target_folder})
 
-    asyncio.create_task(
-        async_resolve_and_enqueue(
-            urls_raw=req.urls,
-            quality=req.quality,
-            audio_format=req.audio_format or "mp3",
-            embed_thumb=req.embed_thumbnail,
-            embed_meta=req.embed_metadata,
-            folder=target_folder,
-            rate_limit_kbps=req.rate_limit_kbps,
-            selected_urls=req.selected_urls
-        )
-    )
+    request_now = req.model_copy(update={"folder": target_folder})
+    _wait_then_download(f"now_{uuid.uuid4().hex[:8]}", {"due": time.time(), "later": False, "request": request_now.model_dump()})
 
     return {
         "status": "processing_urls",
@@ -1823,7 +2270,7 @@ async def list_downloads(folder: Optional[str] = None):
         return {"files": [], "folder": target_dir}
 
     try:
-        files = list_media(target_dir)
+        files = await run_in_threadpool(lambda: _with_names(_with_moods(list_media(target_dir))))
     except OSError as e:
         return {"files": [], "folder": target_dir, "error": str(e)}
 
@@ -1848,6 +2295,18 @@ async def get_audio_file(filename: str, folder: Optional[str] = None):
         media_type = "video/mp4"
 
     return FileResponse(file_path, media_type=media_type, filename=filename)
+
+@app.get("/api/cover/{filename}")
+async def get_cover(filename: str, folder: Optional[str] = None):
+    target_dir = os.path.abspath(folder) if folder and folder.strip() else load_config().get("download_folder", DEFAULT_DOWNLOAD_DIR)
+    file_path = validate_file_path(target_dir, filename)
+    if not filename.lower().endswith(MEDIA_EXTS) or not os.path.isfile(file_path):
+        raise HTTPException(status_code=404, detail="الملف غير موجود")
+    cover = await run_in_threadpool(read_cover, file_path)
+    if cover is None:
+        raise HTTPException(status_code=404, detail="مفيش غلاف للملف ده")
+    # The page adds the file's change time to the address, so a new cover gets a new address.
+    return Response(cover[0], media_type=cover[1], headers={"Cache-Control": "private, max-age=86400"})
 
 # ==========================================
 # COOKIES MANAGEMENT (BYPASS YOUTUBE BOT CHALLENGE)
@@ -1904,7 +2363,7 @@ async def delete_cookies_api():
 # AUTO-UPDATE ENGINE (GITHUB RELEASES)
 # ==========================================
 
-APP_VERSION = "1.5.9"
+APP_VERSION = "1.6.0"
 GITHUB_REPO = "AlAhmedElHamed/Mazekty"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 
@@ -2217,7 +2676,8 @@ async def websocket_endpoint(websocket: WebSocket):
             "queue_size": download_queue.qsize(),
             "is_paused": is_queue_paused,
             "config": cfg,
-            "items": list(all_items.values())[-50:]
+            "items": [i for n, i in enumerate(all_items.values(), 50 - len(all_items)) if n >= 0 or i.get("status") in UNFINISHED],
+            "scheduled": scheduled_list()
         })
         while True:
             data = await websocket.receive_text()

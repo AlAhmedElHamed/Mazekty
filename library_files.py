@@ -1,8 +1,16 @@
 """Library file operations: grouping edited versions, renaming and deleting."""
 
+import base64
 import os
 import re
-from typing import Any, Dict, List
+from functools import lru_cache
+from typing import Any, Dict, List, Optional, Tuple
+
+try:
+    import mutagen
+    from mutagen.flac import Picture
+except ImportError:
+    mutagen = None
 
 AUDIO_EXTS = (".mp3", ".m4a", ".flac", ".wav", ".m4r", ".aac")
 MEDIA_EXTS = AUDIO_EXTS + (".mp4",)
@@ -45,6 +53,69 @@ def find_parents(names: List[str]) -> Dict[str, str]:
     return parents
 
 
+def _open_tags(path: str):
+    try:
+        return mutagen.File(path) if mutagen else None
+    except Exception:  # A damaged file still has to show up in the library.
+        return None
+
+
+def _cover_of(audio) -> Optional[Tuple[bytes, str]]:
+    """The front cover stored in an opened file, as (bytes, mime type)."""
+    tags = getattr(audio, "tags", None)
+    pictures = list(getattr(audio, "pictures", None) or [])  # FLAC
+    if tags is not None:
+        if hasattr(tags, "getall"):  # ID3, in MP3 and WAV
+            pictures += tags.getall("APIC")
+        elif tags.get("covr"):  # MP4 and M4A
+            data = bytes(tags["covr"][0])
+            return data, "image/png" if data[:4] == b"\x89PNG" else "image/jpeg"
+        elif tags.get("metadata_block_picture"):
+            pictures += [Picture(base64.b64decode(b)) for b in tags["metadata_block_picture"]]
+    pictures = [p for p in pictures if p.data]
+    if not pictures:
+        return None
+    best = next((p for p in pictures if p.type == 3), pictures[0])
+    mime = best.mime if best.mime in ("image/jpeg", "image/png", "image/webp", "image/gif") else "image/jpeg"
+    return best.data, mime
+
+
+def _text_tag(audio, *keys: str) -> str:
+    tags = getattr(audio, "tags", None)
+    if tags is None:
+        return ""
+    for key in keys:
+        try:
+            value = tags.get(key)
+        except (KeyError, ValueError):
+            continue
+        if value:
+            return str(value[0] if isinstance(value, list) else value).strip()
+    return ""
+
+
+def _artist_of(audio) -> str:
+    return _text_tag(audio, "TPE1", "\xa9ART", "artist")
+
+
+# Size and time are part of the key, so an edited file is read again.
+@lru_cache(maxsize=5000)
+def track_info(path: str, size: int, modified: float) -> Dict[str, Any]:
+    audio = _open_tags(path)
+    if audio is None:
+        return {"artist": "", "title": "", "duration": 0, "has_cover": False}
+    return {
+        "artist": _artist_of(audio),
+        "title": _text_tag(audio, "TIT2", "\xa9nam", "title"),
+        "duration": round(getattr(audio.info, "length", 0) or 0),
+        "has_cover": _cover_of(audio) is not None,
+    }
+
+
+def read_cover(path: str) -> Optional[Tuple[bytes, str]]:
+    return _cover_of(_open_tags(path))
+
+
 def list_media(folder: str) -> List[Dict[str, Any]]:
     files = []
     for entry in os.scandir(folder):
@@ -56,6 +127,7 @@ def list_media(folder: str) -> List[Dict[str, Any]]:
                 "modified": stat.st_mtime,
                 "is_video": entry.name.lower().endswith(".mp4"),
                 "is_ringtone": entry.name.lower().endswith(".m4r"),
+                **track_info(entry.path, stat.st_size, stat.st_mtime),
             })
     files.sort(key=lambda f: f["modified"], reverse=True)
     parents = find_parents([f["name"] for f in files])

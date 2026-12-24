@@ -72,6 +72,7 @@ class _SourcePlan:
     leftovers: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     missing: List[str] = field(default_factory=list)
     replaces_id: str = ""
+    elsewhere: List[str] = field(default_factory=list)  # M3U lines of songs found outside our folder
 
 
 @dataclass
@@ -111,6 +112,7 @@ class Plan:
             "move": len(self._items("move")),
             "keep": len(self._items("keep")),
             "delete": len(self.delete_names),
+            "elsewhere": sum(len(s.elsewhere) for s in self.sources),
             "delete_names": self.delete_names[:200],
             "missing": [m for s in self.sources for m in s.missing],
             "orphans": self.orphans,
@@ -239,6 +241,7 @@ def _plan_source(
     source_dir: str,
     mirror: bool,
     number_files: bool,
+    elsewhere: Optional[Callable[[str], Optional[str]]],
 ) -> _SourcePlan:
     prev = playlists.get(source.id) or playlists.get(replaces_id) or {}
     old_folder = prev.get("folder", folder)
@@ -306,6 +309,12 @@ def _plan_source(
                 plan.missing.append(key)
                 continue
 
+        if item.action == "copy" and not on_disk and elsewhere and (found := elsewhere(src)):
+            line = os.path.relpath(found, os.path.join(root, folder)).replace(os.sep, "/")
+            placed[key] = line
+            plan.elsewhere.append(line)
+            plan.order.append(line)
+            continue
         used.add(_fold(item.dest))
         placed[key] = item.dest
         plan.items.append(item)
@@ -334,8 +343,13 @@ def build_plan(
     mirror: bool = True,
     create_m3u: bool = True,
     number_files: bool = True,
+    elsewhere: Optional[Callable[[str], Optional[str]]] = None,
 ) -> Plan:
-    """Works out what a sync would do. Reads the drive, changes nothing."""
+    """Works out what a sync would do. Reads the drive, changes nothing.
+
+    elsewhere tells where on the drive, outside our folder, a song already is. Such a song is not
+    copied again; the M3U points at it.
+    """
     if not drive_path or not os.path.isdir(drive_path):
         raise SyncError("مسار الفلاشة غير موجود أو غير متصل")
     root_name = safe_name(root_name or "Mazekty", "Mazekty", 80)
@@ -355,7 +369,7 @@ def build_plan(
         if source.id != LIBRARY_ID:
             taken.add(_fold(folder))
         plans.append(
-            _plan_source(source, folder, replaces_id, root, playlists, source_dir, mirror, number_files)
+            _plan_source(source, folder, replaces_id, root, playlists, source_dir, mirror, number_files, elsewhere)
         )
 
     replaced = {p.replaces_id for p in plans}
@@ -414,6 +428,7 @@ def execute_plan(
     result: Dict[str, Any] = {
         "dest_dir": plan.root, "copied": 0, "moved": 0, "deleted": 0,
         "skipped": len(plan._items("keep")), "copied_bytes": 0,
+        "elsewhere": sum(len(s.elsewhere) for s in plan.sources),
         "failed": [], "missing": [m for s in plan.sources for m in s.missing],
         "orphans": plan.orphans, "cancelled": False,
     }
@@ -439,7 +454,7 @@ def execute_plan(
         # Renames and deletions first: they are quick and make room for the copies.
         for sp in plan.sources:
             folder, old_folder = os.path.join(plan.root, sp.folder), os.path.join(plan.root, sp.old_folder)
-            if sp.items:
+            if sp.items or sp.elsewhere:
                 os.makedirs(folder, exist_ok=True)
             prev = playlists.pop(sp.source.id, None) or playlists.pop(sp.replaces_id, None) or {"files": {}}
             files: Dict[str, Dict[str, Any]] = dict(sp.leftovers)
@@ -513,7 +528,7 @@ def _finish_source(plan: Plan, sp: _SourcePlan) -> None:
     if entry is None or not os.path.isdir(plan.root):
         return
     folder, old_folder = os.path.join(plan.root, sp.folder), os.path.join(plan.root, sp.old_folder)
-    present = [n for n in sp.order if n in entry["files"]]
+    present = [n for n in sp.order if n in entry["files"] or n in sp.elsewhere]
     m3u = f"{sp.folder or plan.root_name}.m3u" if plan.create_m3u and present else ""
     if sp.old_m3u and (sp.old_m3u != m3u or sp.folder != sp.old_folder):
         _remove_if_present(os.path.join(old_folder, sp.old_m3u))

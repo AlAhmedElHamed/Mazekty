@@ -12,7 +12,8 @@ import unicodedata
 from typing import Callable, Optional, Dict, Any, List
 import certifi
 import yt_dlp
-from yt_dlp.utils import sanitize_filename
+from yt_dlp.postprocessor import PostProcessor
+from yt_dlp.utils import DownloadCancelled, sanitize_filename
 
 try:
     import mutagen
@@ -22,8 +23,9 @@ try:
 except ImportError:
     mutagen = None
 
-from library_files import find_parents
+from library_files import find_parents, track_info
 from platform_utils import find_ffmpeg, sync_to_system_music_library, run_silent_cmd, get_cookies_path
+from song_names import clean_name, identity, same_song
 
 # Windows can lack the root certificate some sites need (Spotify, for one), so urllib
 # also trusts the certifi bundle that ships with the app.
@@ -32,6 +34,47 @@ _ssl_context.load_verify_locations(certifi.where())
 urllib.request.install_opener(urllib.request.build_opener(urllib.request.HTTPSHandler(context=_ssl_context)))
 
 FFMPEG_PATH = find_ffmpeg()
+
+
+class AlreadyHave(DownloadCancelled):
+    """Stops a download whose song turned out to be in the library."""
+
+    def __init__(self, filename: str):
+        super().__init__(filename)
+        self.filename = filename
+
+
+class _NameSong(PostProcessor):
+    """Runs once the video is known and before its file gets a name."""
+
+    def __init__(self, library: "YouTubeDownloader", folder: str, ext: str, style: str, title: str, force: bool):
+        super().__init__()
+        self.library, self.folder, self.ext, self.style, self.title, self.force = library, folder, ext, style, title, force
+
+    def run(self, info):
+        raw = self.title or info.get("title") or info.get("id") or "track"
+        artist = info.get("artist") or ", ".join(info.get("artists") or [])
+        uploader = info.get("uploader") or info.get("channel") or ""
+        name = clean_name(raw, self.style, artist, info.get("track") or "", uploader)
+        singer = name.artist or artist.split(",")[0]
+        if self.ext != "mp4" and not self.force:
+            existing = self.library.is_already_downloaded(
+                raw, self.folder, self.ext, duration=info.get("duration"), artist=singer, name_style=self.style)
+            if existing:
+                raise AlreadyHave(existing)
+        full = name.full[:150].strip(" .") or raw[:150]
+        if self.ext != "mp4":  # Another song with this name keeps its file.
+            taken = {n.casefold() for n in os.listdir(self.folder)}
+            stem, n = full, 2
+            while f"{sanitize_filename(full)}.{self.ext}".casefold() in taken:
+                full, n = f"{stem} ({n})", n + 1
+        info["song_name"] = full
+        if self.style != "original":
+            info["meta_title"] = name.title
+            if singer:
+                info["meta_artist"] = singer
+        return [], info
+
 
 class YouTubeDownloader:
     def __init__(self, output_dir: str = "downloads"):
@@ -173,61 +216,46 @@ class YouTubeDownloader:
         title: str,
         folder: Optional[str] = None,
         target_format: Optional[str] = None,
-        target_quality: Optional[str] = None
+        target_quality: Optional[str] = None,
+        duration: Optional[float] = None,
+        artist: str = "",
+        name_style: str = "original",
     ) -> Optional[str]:
-        """Check if an audio/video file matching title (and optional format/quality) already exists."""
+        """The file that already holds this song in the wanted format, also under another name."""
         target_dir = os.path.abspath(folder) if folder else self.output_dir
-        if not os.path.isdir(target_dir):
+        fmt = (target_format or "").strip().lower().lstrip(".")
+        try:
+            files = [e.name for e in os.scandir(target_dir) if e.is_file() and e.stat().st_size > 10240]
+        except OSError:
             return None
+        titles = {title, clean_name(title, name_style).full}
 
-        fmt_clean = target_format.strip().lower().lstrip(".") if (target_format and target_format.strip()) else ""
-        if fmt_clean == "mp4":
+        if fmt == "mp4":
             height = self._normalize_video_height(target_quality)
             if height is None:
-                # For 'best' video quality, let yt-dlp resolve true max height; overwrites=False prevents re-downloading exact match.
+                # The real height of "best" is known only to yt-dlp, which skips an exact match itself.
                 return None
-            sanitized = sanitize_filename(title)
-            exact_tagged = os.path.join(target_dir, f"{sanitized} [{height}p].mp4")
-            if os.path.isfile(exact_tagged) and os.path.getsize(exact_tagged) > 10240:
-                return f"{sanitized} [{height}p].mp4"
-            norm_target = self.normalize_string(f"{title} {height}p")
-            if not norm_target:
-                return None
+            wanted = {self.normalize_string(f"{t} {height}p") for t in titles} - {""}
+            return next((n for n in files if n.lower().endswith(".mp4") and self.normalize_string(n) in wanted), None)
+
+        exts = (f".{fmt}",) if fmt else (".mp3", ".m4a", ".flac", ".wav", ".m4r")
+        wanted = {self.normalize_string(t) for t in titles} - {""}
+        song = identity(title, artist)
+        edited = find_parents(files)
+        for name in files:
+            if not name.lower().endswith(exts) or name in edited:
+                continue
+            path = os.path.join(target_dir, name)
             try:
-                for entry in os.scandir(target_dir):
-                    if entry.is_file() and entry.name.lower().endswith(".mp4") and entry.stat().st_size > 10240:
-                        if self.normalize_string(entry.name) == norm_target:
-                            return entry.name
-            except Exception:
-                pass
-            return None
-
-        if fmt_clean:
-            check_exts = [f".{fmt_clean}"]
-        else:
-            check_exts = [".mp3", ".m4a", ".flac", ".wav", ".mp4", ".m4r"]
-
-        # 1. Exact sanitized check
-        sanitized = sanitize_filename(title)
-        for ext in check_exts:
-            exact = os.path.join(target_dir, f"{sanitized}{ext}")
-            if os.path.isfile(exact) and os.path.getsize(exact) > 10240:
-                return f"{sanitized}{ext}"
-
-        # 2. Normalized check
-        norm_title = self.normalize_string(title)
-        if not norm_title:
-            return None
-
-        valid_exts = tuple(check_exts)
-        try:
-            for entry in os.scandir(target_dir):
-                if entry.is_file() and entry.name.lower().endswith(valid_exts) and entry.stat().st_size > 10240:
-                    if self.normalize_string(entry.name) == norm_title:
-                        return entry.name
-        except Exception:
-            pass
-
+                stat = os.stat(path)
+            except OSError:
+                continue
+            info = track_info(path, stat.st_size, stat.st_mtime)
+            gap = abs(info["duration"] - duration) if info["duration"] and duration else 0
+            if self.normalize_string(name) in wanted and gap <= 15:
+                return name
+            if same_song(identity(os.path.splitext(name)[0], info["artist"]), song, info["duration"], duration):
+                return name
         return None
 
     def search_youtube(self, query: str, limit: int = 12) -> List[Dict[str, Any]]:
@@ -258,7 +286,7 @@ class YouTubeDownloader:
                         "title": e.get('title', 'Unknown Title'),
                         "uploader": e.get('uploader') or e.get('channel', ''),
                         "duration": e.get('duration'),
-                        "thumbnail": e.get('thumbnail') or f"https://i.ytimg.com/vi/{v_id}/hqdefault.jpg",
+                        "thumbnail": e.get('thumbnail') or (f"https://i.ytimg.com/vi/{v_id}/hqdefault.jpg" if re.fullmatch(r"[\w-]{11}", str(v_id)) else ""),
                         "url": e.get('url') or f"https://www.youtube.com/watch?v={v_id}"
                     })
             except Exception as err:
@@ -332,10 +360,12 @@ class YouTubeDownloader:
                                 "is_playlist": True,
                                 "is_channel": is_channel,
                                 "playlist_title": playlist_title,
+                                "playlist_url": url,
                                 "playlist_index": idx,
                                 "playlist_total": total,
                                 "duration": e.get('duration'),
-                                "thumbnail": e.get('thumbnail')
+                                "thumbnail": e.get('thumbnail'),
+                                "uploader": e.get('uploader') or e.get('channel') or ''
                             })
                     else:
                         resolved.append({
@@ -496,10 +526,17 @@ class YouTubeDownloader:
         embed_metadata: bool = True,
         rate_limit_kbps: Optional[int] = None,
         custom_folder: Optional[str] = None,
+        name_style: str = "latin",
+        title: str = "",
+        force: bool = False,
         progress_hook: Optional[Callable[[Dict[str, Any]], None]] = None,
         postprocessor_hook: Optional[Callable[[Dict[str, Any]], None]] = None
     ) -> Dict[str, Any]:
-        """Download a single item with format, speed limit, tag embedding, and smart fallback."""
+        """Downloads one song or video and returns its info, with the new file's name as "file_name".
+
+        Raises AlreadyHave when the song is in the folder, unless force is set. title replaces the
+        video's own title (used for Spotify and Apple Music links).
+        """
         if "open.spotify.com" in url or "music.apple.com" in url:
             # Resolving swaps these for a YouTube link; reaching here means it failed.
             raise ValueError("الرابط ده مش مدعوم أو مقدرتش أقراه. الصق رابط أغنية واحدة من Spotify أو Apple Music.")
@@ -508,9 +545,9 @@ class YouTubeDownloader:
 
         is_video = (audio_format.lower() == "mp4")
         if is_video:
-            outtmpl = os.path.join(target_dir, "%(title)s [%(height&{}p|Video)s].%(ext)s")
+            outtmpl = os.path.join(target_dir, "%(song_name,title)s [%(height&{}p|Video)s].%(ext)s")
         else:
-            outtmpl = os.path.join(target_dir, "%(title)s.%(ext)s")
+            outtmpl = os.path.join(target_dir, "%(song_name,title)s.%(ext)s")
 
         ydl_opts: Dict[str, Any] = {
             'outtmpl': outtmpl,
@@ -561,7 +598,8 @@ class YouTubeDownloader:
                 {
                     'key': 'FFmpegExtractAudio',
                     'preferredcodec': codec,
-                    'preferredquality': quality,
+                    # YouTube's sound is about 130-160 kbps, so 192 already keeps all of it.
+                    'preferredquality': '192' if quality == 'auto' else quality,
                 }
             ]
 
@@ -571,7 +609,8 @@ class YouTubeDownloader:
             if embed_thumbnail and codec in ['mp3', 'm4a']:
                 postprocessors.append({'key': 'EmbedThumbnail', 'already_have_thumbnail': False})
 
-            ydl_opts['format'] = 'bestaudio/best'
+            # An M4A source goes into an M4A file as it is, without converting it again.
+            ydl_opts['format'] = 'bestaudio[ext=m4a]/bestaudio/best' if (codec, quality) == ('m4a', 'auto') else 'bestaudio/best'
             ydl_opts['postprocessors'] = postprocessors
             ydl_opts['writethumbnail'] = embed_thumbnail and codec in ['mp3', 'm4a']
 
@@ -589,10 +628,23 @@ class YouTubeDownloader:
         if os.path.isfile(cookie_file) and os.path.getsize(cookie_file) > 10:
             ydl_opts['cookiefile'] = cookie_file
 
+        def fetch(opts: Dict[str, Any], target: str, ext: str) -> Dict[str, Any]:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                ydl.add_post_processor(_NameSong(self, target_dir, ext, name_style, title, force), when='video')
+                info = ydl.extract_info(target, download=True)
+            if info and 'entries' in info:
+                info = next(iter(info['entries']), None)
+            if not info:
+                raise RuntimeError("مفيش نتيجة للرابط ده")
+            files = info.get('requested_downloads') or [{}]
+            info['file_name'] = os.path.basename(files[0].get('filepath') or '')
+            return info
+
+        ext = 'mp4' if is_video else codec
         try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=True)
-                return info
+            return fetch(ydl_opts, url, ext)
+        except DownloadCancelled:
+            raise
         except Exception as first_err:
             err_msg = str(first_err).lower()
             # Handle YouTube bot challenge (Sign in to confirm you're not a bot)
@@ -603,10 +655,9 @@ class YouTubeDownloader:
                         fallback_search_opts = dict(ydl_opts)
                         fallback_search_opts['noplaylist'] = True
                         search_suffix = "" if is_video else " audio"
-                        with yt_dlp.YoutubeDL(fallback_search_opts) as fallback_ydl:
-                            search_res = fallback_ydl.extract_info(f"ytsearch3:{o_title}{search_suffix}", download=True)
-                            if search_res and 'entries' in search_res and search_res['entries']:
-                                return search_res['entries'][0]
+                        return fetch(fallback_search_opts, f"ytsearch1:{o_title}{search_suffix}", ext)
+                    except DownloadCancelled:
+                        raise
                     except Exception:
                         pass
                 raise RuntimeError(
@@ -626,14 +677,14 @@ class YouTubeDownloader:
                     video_fallback_opts['merge_output_format'] = 'mp4'
                     video_fallback_opts['writethumbnail'] = False
                     video_fallback_opts['postprocessors'] = [{'key': 'FFmpegMetadata'}] if embed_metadata else []
-                    with yt_dlp.YoutubeDL(video_fallback_opts) as ydl:
-                        info = ydl.extract_info(url, download=True)
-                        return info
+                    return fetch(video_fallback_opts, url, ext)
+                except DownloadCancelled:
+                    raise
                 except Exception:
                     pass
 
             # Smart Fallback: If custom format / high bitrate failed, fallback to standard MP3 192k
-            if not is_video and (quality in ["320", "256"] or audio_format in ["flac", "wav", "m4a"]):
+            if not is_video and (quality in ["320", "256", "auto"] or audio_format in ["flac", "wav", "m4a"]):
                 try:
                     fallback_opts = dict(ydl_opts)
                     fallback_opts['postprocessors'] = [{
@@ -644,9 +695,9 @@ class YouTubeDownloader:
                     if embed_metadata:
                         fallback_opts['postprocessors'].append({'key': 'FFmpegMetadata'})
                     fallback_opts['format'] = 'bestaudio/best'
-                    with yt_dlp.YoutubeDL(fallback_opts) as ydl:
-                        info = ydl.extract_info(url, download=True)
-                        return info
+                    return fetch(fallback_opts, url, 'mp3')
+                except DownloadCancelled:
+                    raise
                 except Exception:
                     pass
             raise first_err

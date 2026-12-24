@@ -72,12 +72,27 @@ Search, the studio, transfers (USB, Android, Apple, phone QR) and scheduled down
 - **Custom Playlist Creation**:
   - Create custom playlists (e.g. *Gym Hits*, *Roadtrip 2026*) and sync selected songs directly into named Apple Music playlists.
 
+- **Android on a cable**: choose the playlists to send, watch the progress, and only new songs are copied next time (needs `adb` and USB debugging).
+- The phone page shows your playlists, and downloads each one as its own ZIP.
+
+## 📚 Downloads & Library
+
+- Songs are saved as `Singer - Song`, without "Official Music Video" and the like. English, Arabic or original names.
+- The queue and scheduled downloads survive closing the app.
+- A YouTube playlist link becomes a playlist in the app, in the same order.
+- The same song from another video is recognised before it is downloaded again, with a button to download it anyway.
+- The recommended quality matches what YouTube really has, instead of making bigger files that sound the same.
+- Favourites, grouping by singer or mood, search in Arabic or English letters, and deleting or adding many songs at once.
+- Repeated songs are found by listening to them. You choose what goes to the recycle bin, and playlists switch to the copy that stays.
+
 ## 🚗 Playlists & USB Flash Drive Sync
 
 - Create any number of playlists, and add tracks in bulk or straight from the library and video pages.
 - Sync several playlists at once: each gets its own folder and `.m3u` on the drive.
 - Later syncs copy only what is new. Reordering or renaming a playlist renames files instead of copying them again.
 - Songs removed from a playlist can be removed from the drive too, after a confirmation. Mazekty only ever deletes files it copied there itself.
+- Songs that are already somewhere else on the drive are not copied twice, even under another name. The `.m3u` points to the old copy.
+- See the used and free space on the drive, and sort the songs already on it into one folder per mood. Moods are suggested from the title, singer and beat, you review them first, and one click puts every song back.
 
 ---
 

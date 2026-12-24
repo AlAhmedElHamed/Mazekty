@@ -1,367 +1,191 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>مزيكتي للموبايل - Mazekty Mobile</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1b20">
+  <title>Mazekty</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="/AppIcon.png">
   <style>
-    :root {
-      --bg: #090d16;
-      --card-bg: rgba(22, 30, 49, 0.85);
-      --primary: #6366f1;
-      --primary-hover: #4f46e5;
-      --accent: #ec4899;
-      --text: #f8fafc;
-      --text-muted: #94a3b8;
-      --border: rgba(255, 255, 255, 0.1);
-      --radius: 16px;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    body {
-      font-family: 'Cairo', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background-color: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      padding: 20px 16px 120px 16px;
-      overflow-x: hidden;
-    }
-
-    /* Mobile Header */
-    .mobile-header {
-      text-align: center;
-      margin-bottom: 24px;
-    }
-
-    .brand-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: rgba(99, 102, 241, 0.15);
-      border: 1px solid rgba(99, 102, 241, 0.35);
-      padding: 6px 16px;
-      border-radius: 9999px;
-      font-size: 0.88rem;
-      font-weight: 700;
-      color: #818cf8;
-      margin-bottom: 12px;
-    }
-
-    .playlist-title {
-      font-size: 1.6rem;
-      font-weight: 900;
-      margin-bottom: 6px;
-      background: linear-gradient(135deg, #fff, #cbd5e1);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    .playlist-meta {
-      font-size: 0.88rem;
-      color: var(--text-muted);
-    }
-
-    /* Quick Action Buttons */
-    .actions-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-bottom: 24px;
-    }
-
-    .btn-mobile {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 14px 12px;
-      border-radius: var(--radius);
-      border: none;
-      font-family: inherit;
-      font-size: 0.95rem;
-      font-weight: 700;
-      cursor: pointer;
-      text-decoration: none;
-      text-align: center;
-      transition: transform 0.15s ease, opacity 0.15s ease;
-    }
-
-    .btn-mobile:active {
-      transform: scale(0.97);
-    }
-
-    .btn-download-all {
-      background: linear-gradient(135deg, #6366f1, #a855f7);
-      color: #fff;
-      grid-column: span 2;
-      box-shadow: 0 8px 20px rgba(99, 102, 241, 0.35);
-    }
-
-    .btn-play-all {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid var(--border);
-      color: #fff;
-    }
-
-    .btn-export-m3u {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid var(--border);
-      color: #fff;
-    }
-
-    /* Track List */
-    .tracks-list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .track-card {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-    }
-
-    .track-info {
-      flex: 1;
-      min-width: 0;
-    }
-
-    .track-name {
-      font-size: 0.95rem;
-      font-weight: 700;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      margin-bottom: 4px;
-    }
-
-    .track-sub {
-      font-size: 0.78rem;
-      color: var(--text-muted);
-    }
-
-    .track-buttons {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .btn-track-action {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid var(--border);
-      color: #fff;
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.1rem;
-      cursor: pointer;
-      text-decoration: none;
-    }
-
-    .btn-track-action:active {
-      transform: scale(0.92);
-      background: var(--primary);
-    }
-
-    /* Fixed Bottom Player for Mobile */
-    .mobile-player {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      width: 100%;
-      background: rgba(15, 23, 42, 0.95);
-      border-top: 1px solid var(--border);
-      padding: 12px 16px;
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      z-index: 1000;
-      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
-      display: none;
-    }
-
-    .player-title {
-      font-size: 0.88rem;
-      font-weight: 700;
-      margin-bottom: 6px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      text-align: center;
-    }
-
-    .native-player {
-      width: 100%;
-      height: 38px;
-    }
-
-    /* Empty state */
-    .empty-state {
-      text-align: center;
-      padding: 40px 20px;
-      color: var(--text-muted);
-    }
+    :root { --bg: #0b1b20; --surface: #112429; --raised: #183036; --line: rgba(214, 240, 236, .12); --text: #eaf4f2; --muted: #8ca6a8; --accent: #ffb020; --on-accent: #2a1800; color-scheme: dark; }
+    * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+    [hidden] { display: none !important; }
+    body { background: var(--bg); color: var(--text); font: 400 15px/1.6 'Alexandria', -apple-system, 'Segoe UI', Roboto, sans-serif; padding: 24px 16px 150px; max-width: 640px; margin-inline: auto; }
+    h1 { font-size: 28px; font-weight: 700; line-height: 1.3; }
+    header p { color: var(--muted); margin-bottom: 18px; }
+    svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    .fill { fill: currentColor; stroke: none; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; border: 1px solid var(--line); border-radius: 15px; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: none; }
+    .btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+    .btn:active { background: var(--raised); }
+    .btn.primary:active { opacity: .85; }
+    .hint { color: var(--muted); font-size: 13px; margin-top: 10px; }
+    input[type="search"] { width: 100%; min-height: 48px; margin: 18px 0 8px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); color: inherit; font: inherit; font-size: 16px; }
+    input::placeholder { color: var(--muted); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .lists { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 8px; padding: 2px 16px 6px; scrollbar-width: none; }
+    .lists button { flex: none; max-width: 240px; min-height: 40px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 99px; background: none; color: inherit; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .lists button[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; }
+    .song { display: flex; align-items: center; gap: 6px; }
+    .play { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+    .cover { width: 52px; height: 52px; border-radius: 11px; object-fit: cover; flex: none; background: var(--raised); display: grid; place-items: center; color: var(--accent); }
+    .text { min-width: 0; display: grid; }
+    .text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+    [dir="rtl"] .text > * { text-align: right; }
+    .text strong { font-weight: 500; line-height: 1.45; }
+    .song strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+    .text span { color: var(--muted); font-size: 13px; }
+    .song.on strong { color: var(--accent); }
+    .get { width: 48px; height: 48px; display: grid; place-items: center; color: var(--muted); border-radius: 14px; }
+    .get:active { background: var(--raised); color: var(--text); }
+    .empty { text-align: center; color: var(--muted); padding: 48px 20px; }
+    .player { position: fixed; inset: auto 0 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+    .player .text { max-width: 608px; margin: 0 auto 8px; }
+    .player strong { font-weight: 600; }
+    audio { display: block; width: 100%; max-width: 608px; height: 42px; margin-inline: auto; }
   </style>
 </head>
 <body>
-  <div class="mobile-header">
-    <div class="brand-pill">
-      <span>📱</span>
-      <span>مزامنة مزيكتي للآيفون والموبايل</span>
-    </div>
-    <h1 class="playlist-title" id="playlistTitle">قائمة التشغيل (Mazekty Playlist)</h1>
-    <p class="playlist-meta" id="playlistMeta">جاري تحميل المقاطع الصوتية...</p>
+  <header>
+    <h1 data-t="title"></h1>
+    <p id="count"></p>
+  </header>
+  <div class="actions">
+    <button type="button" class="btn primary" id="playAll" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M7 4.500v15l13-7.500z"/></svg><span data-t="play"></span></button>
+    <a class="btn" id="zip" href="/api/mobile/download-zip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-4.500 5 5 5-5M5 20h14"/></svg><span data-t="zip"></span></a>
   </div>
-
-  <div class="actions-grid">
-    <a href="/api/mobile/download-zip" class="btn-mobile btn-download-all" id="btnDownloadZip">
-      <span>📦</span>
-      <span>تحميل كل الأغاني ملف مضغوط (ZIP للآيفون)</span>
-    </a>
-    <button type="button" class="btn-mobile btn-play-all" id="btnPlayAll">
-      <span>▶️</span>
-      <span>تشغيل البلاي ليست</span>
-    </button>
-    <button type="button" class="btn-mobile btn-export-m3u" id="btnExportM3u" onclick="exportM3u()">
-      <span>📜</span>
-      <span>تصدير M3U لـ VLC</span>
-    </button>
-  </div>
-
-  <div style="margin-bottom: 16px;">
-    <input type="text" id="trackSearchInput" placeholder="🔍 بحث في الأغاني المحملة..." style="width:100%; padding:12px 16px; border-radius:var(--radius); border:1px solid var(--border); background:var(--card-bg); color:#fff; font-family:inherit; font-size:0.95rem; outline:none;" />
-  </div>
-
-  <div class="tracks-list" id="tracksList"></div>
-
-  <!-- Bottom Audio Player -->
-  <div class="mobile-player" id="mobilePlayer">
-    <div class="player-title" id="nowPlayingText">-</div>
-    <audio id="audioElement" controls class="native-player"></audio>
+  <p class="hint" data-t="hint"></p>
+  <input type="search" id="filter" dir="auto">
+  <div class="lists" id="lists" role="group" hidden></div>
+  <main id="songs"></main>
+  <div class="player" id="player" hidden>
+    <div class="text"><strong id="now" dir="auto"></strong></div>
+    <audio id="audio" controls></audio>
   </div>
 
   <script>
-    let tracks = [];
-    let currentTrackIndex = 0;
-    const tracksList = document.getElementById('tracksList');
-    const playlistMeta = document.getElementById('playlistMeta');
-    const mobilePlayer = document.getElementById('mobilePlayer');
-    const audioElement = document.getElementById('audioElement');
-    const nowPlayingText = document.getElementById('nowPlayingText');
-    const btnPlayAll = document.getElementById('btnPlayAll');
-    const trackSearchInput = document.getElementById('trackSearchInput');
+    const TEXTS = {
+      ar: { title: 'أغانيك', play: 'شغّل الكل', zip: 'نزّل الكل', hint: 'التنزيل بيبقى ملف ZIP واحد فيه الأغاني اللي ظاهرة في القايمة.', filter: 'دوّر على أغنية أو مطرب', lists: 'القوايم', all: 'كل الأغاني', count: n => `${n} ملف على الكمبيوتر`, none: 'مفيش أغاني هنا.', offline: 'مش عارف أوصل للكمبيوتر. اتأكد إن مزيكتي مفتوح وإنك على نفس الواي فاي.', get: 'نزّل' },
+      en: { title: 'Your songs', play: 'Play all', zip: 'Download all', hint: 'You get one ZIP file with the songs of the chosen list.', filter: 'Find a song or singer', lists: 'Playlists', all: 'All songs', count: n => `${n} files on the computer`, none: 'No songs here.', offline: 'Cannot reach the computer. Check that Mazekty is open and that you are on the same Wi-Fi.', get: 'Download' }
+    };
+    const lang = navigator.language.startsWith('ar') ? 'ar' : 'en';
+    const t = TEXTS[lang];
+    const byId = id => document.getElementById(id);
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.querySelectorAll('[data-t]').forEach(n => { n.textContent = t[n.dataset.t]; });
+    byId('filter').placeholder = t.filter;
+    byId('filter').setAttribute('aria-label', t.filter);
 
-    trackSearchInput.addEventListener('input', () => {
-      const q = trackSearchInput.value.trim().toLowerCase();
-      if (!q) {
-        renderTracks(tracks);
-      } else {
-        renderTracks(tracks.filter(t => t.name.toLowerCase().includes(q)));
-      }
-    });
+    byId('lists').setAttribute('aria-label', t.lists);
 
-    async function exportM3u() {
-      try {
-        const res = await fetch('/api/export-m3u', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({})
-        });
-        const data = await res.json();
-        if (data.status === 'success') {
-          alert('تم تصدير قائمة التشغيل M3U بنجاح!');
-        }
-      } catch (e) {
-        alert('تعذر تصدير قائمة التشغيل');
+    let songs = [];
+    let playlists = [];
+    let list = null; // The chosen playlist, or null for every song
+    let queue = []; // What the player goes through: the list as it was when the song was pressed
+    let at = -1;
+    const audio = byId('audio');
+    const url = song => `/api/audio/${encodeURIComponent(song.name)}`;
+    const label = song => song.shown_title || song.name.replace(/\.[^.]+$/, '');
+    const singer = song => song.shown_artist || song.artist || '';
+
+    function svg(path) {
+      const box = document.createElement('span');
+      box.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+      return box.firstChild;
+    }
+
+    function make(tag, props, ...children) {
+      const node = Object.assign(document.createElement(tag), props);
+      node.append(...children);
+      return node;
+    }
+
+    function cover(song) {
+      return song.has_cover
+        ? make('img', { className: 'cover', alt: '', loading: 'lazy', src: `/api/cover/${encodeURIComponent(song.name)}?v=${song.modified}` })
+        : make('span', { className: 'cover' }, svg('M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0Zm10-2a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0Z'));
+    }
+
+    const plain = text => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+
+    function shown() {
+      const words = plain(byId('filter').value).trim().split(/\s+/);
+      const from = list ? list.tracks.map(name => songs.find(s => s.name === name)).filter(Boolean) : songs;
+      return from.filter(s => { const text = plain(`${s.name} ${singer(s)} ${s.artist || ''}`); return words.every(w => text.includes(w)); });
+    }
+
+    function renderLists() {
+      const chip = (label, value) => {
+        const button = make('button', { type: 'button', dir: 'auto', textContent: label, onclick: () => { list = value; renderLists(); render(); } });
+        button.setAttribute('aria-pressed', value === list);
+        return button;
+      };
+      byId('lists').hidden = !playlists.length;
+      byId('lists').replaceChildren(chip(t.all, null), ...playlists.map(p => chip(p.name, p)));
+      byId('zip').href = `/api/mobile/download-zip${list ? `?playlist=${encodeURIComponent(list.id)}` : ''}`;
+    }
+
+    function render() {
+      const now = shown();
+      byId('playAll').disabled = !now.length;
+      byId('songs').replaceChildren(...now.map((song, i) => {
+        const get = make('a', { className: 'get', href: url(song), download: song.name }, svg('M12 4v11m-5-4.500 5 5 5-5M5 20h14'));
+        get.setAttribute('aria-label', `${t.get}: ${label(song)}`);
+        const row = make('div', { className: 'song' },
+          make('button', { type: 'button', className: 'play', onclick: () => play(now, i) }, cover(song),
+            make('span', { className: 'text' }, make('strong', { dir: 'auto', textContent: label(song) }),
+              make('span', { dir: 'auto', textContent: [singer(song), `${song.size_mb} MB`].filter(Boolean).join(' • ') }))),
+          get);
+        row.dataset.name = song.name;
+        return row;
+      }));
+      if (!now.length) byId('songs').append(make('p', { className: 'empty', textContent: t.none }));
+      mark();
+    }
+
+    function mark() {
+      document.querySelectorAll('.song').forEach(row => row.classList.toggle('on', row.dataset.name === queue[at]?.name));
+    }
+
+    function play(from, index) {
+      if (index >= from.length) return;
+      queue = from;
+      at = index;
+      byId('now').textContent = label(queue[at]);
+      byId('player').hidden = false;
+      audio.src = url(queue[at]);
+      audio.play().catch(() => {});
+      mark();
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.metadata = new MediaMetadata({ title: label(queue[at]), artist: singer(queue[at]) || 'Mazekty' });
+        navigator.mediaSession.setActionHandler('nexttrack', () => play(queue, at + 1));
+        navigator.mediaSession.setActionHandler('previoustrack', () => play(queue, Math.max(0, at - 1)));
       }
     }
 
-    async function loadTracks() {
-      try {
-        const res = await fetch('/api/downloads');
-        const data = await res.json();
-        tracks = data.files || [];
-        renderTracks(tracks);
-      } catch (e) {
-        playlistMeta.textContent = 'تعذر الاتصال بالسيرفر';
-      }
-    }
+    byId('filter').addEventListener('input', render);
+    byId('playAll').addEventListener('click', () => play(shown(), 0));
+    audio.addEventListener('ended', () => play(queue, at + 1));
 
-    function renderTracks(listToRender) {
-      const displayList = listToRender || tracks;
-      tracksList.innerHTML = '';
-      if (displayList.length === 0) {
-        tracksList.innerHTML = '<div class="empty-state"><p>لا توجد أغاني مطابقة للبحث.</p></div>';
-        playlistMeta.textContent = '0 مقطع';
-        return;
-      }
+    const loaded = fetch('/api/downloads').then(res => {
+      if (!res.ok) throw new Error();
+      return res.json();
+    }).then(data => {
+      songs = data.files || [];
+      byId('count').textContent = t.count(songs.length);
+      render();
+    }).catch(() => { byId('count').textContent = t.offline; });
 
-      playlistMeta.textContent = `${displayList.length} مقطع صوتي متاح للتحميل والتشغيل`;
-
-      displayList.forEach((t, idx) => {
-        const card = document.createElement('div');
-        card.className = 'track-card';
-        card.innerHTML = `
-          <div class="track-info">
-            <div class="track-name" title="${escapeHtml(t.name)}">${escapeHtml(t.name)}</div>
-            <div class="track-sub">${t.size_mb} MB</div>
-          </div>
-          <div class="track-buttons">
-            <button type="button" class="btn-track-action" onclick="playTrack(${idx})" title="تشغيل">▶️</button>
-            <a href="/api/audio/${encodeURIComponent(t.name)}" download="${escapeHtml(t.name)}" class="btn-track-action" title="تحميل">📥</a>
-          </div>
-        `;
-        tracksList.appendChild(card);
-      });
-    }
-
-    function playTrack(idx) {
-      if (idx < 0 || idx >= tracks.length) return;
-      currentTrackIndex = idx;
-      const t = tracks[idx];
-      nowPlayingText.textContent = t.name;
-      audioElement.src = `/api/audio/${encodeURIComponent(t.name)}`;
-      mobilePlayer.style.display = 'block';
-      audioElement.play();
-    }
-
-    // Auto next track
-    audioElement.addEventListener('ended', () => {
-      if (currentTrackIndex + 1 < tracks.length) {
-        playTrack(currentTrackIndex + 1);
-      }
-    });
-
-    btnPlayAll.addEventListener('click', () => {
-      if (tracks.length > 0) playTrack(0);
-    });
-
-    function escapeHtml(str) {
-      if (!str) return '';
-      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
-
-    loadTracks();
+    // Playlists without a song on this computer would only open an empty page.
+    Promise.all([fetch('/api/mobile/playlists').then(res => res.json()), loaded]).then(([data]) => {
+      playlists = (data.playlists || []).filter(p => p.tracks.some(name => songs.some(s => s.name === name)));
+      renderLists();
+    }).catch(() => {});
   </script>
 </body>
 </html>
